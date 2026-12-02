@@ -63,7 +63,7 @@ async function boot() {
   const restore = init.restore;
   if (restore?.tabs?.length) {
     restore.tabs.forEach((t, i) =>
-      createTab({ url: t.url, title: t.title, favicon: t.favicon, pinned: t.pinned, background: true, sleeping: i !== restore.active, index: i, history: t.history })
+      createTab({ url: t.url, title: t.title, favicon: t.favicon, pinned: t.pinned, background: true, sleeping: i !== restore.active, index: i, history: t.history, key: t.key })
     );
     const target = T.list[Math.min(restore.active, T.list.length - 1)];
     if (target) tabs.activate(target.id);

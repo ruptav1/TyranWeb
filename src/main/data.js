@@ -75,19 +75,22 @@ const MAX_VISITS = 40000;
 const MERGE_WINDOW = 10 * 60 * 1000;
 
 const isRecordable = (url) => /^https?:\/\//i.test(url || '');
+// (the tab a page was opened in: its lasting key, ui/js/tabs.js; Lịch sử → Theo tab)
+const tabKey = (k) => (/^[\w-]{6,40}$/.test(String(k || '')) ? String(k) : '');
 
 const history = {
-  add({ url, title, favicon }) {
+  add({ url, title, favicon, tab }) {
     if (!isRecordable(url)) return null;
     const visits = historyStore.data.visits;
     const now = Date.now();
     const last = visits[visits.length - 1];
-    if (last && last.url === url && now - last.time < MERGE_WINDOW) {
+    tab = tabKey(tab);
+    if (last && last.url === url && (last.tab || '') === tab && now - last.time < MERGE_WINDOW) {
       last.time = now;
       if (title) last.title = title;
       if (favicon) last.favicon = favicon;
     } else {
-      visits.push({ id: uid('h'), url, title: title || url, favicon: favicon || '', time: now });
+      visits.push({ id: uid('h'), url, title: title || url, favicon: favicon || '', time: now, ...(tab ? { tab } : {}) });
       if (visits.length > MAX_VISITS) visits.splice(0, visits.length - MAX_VISITS);
     }
     historyStore.save();
@@ -123,6 +126,8 @@ const history = {
   find: (f) => histquery.find(historyStore.data.visits, f),
   // ...the same visits counted per site (Theo trang web)
   domains: (f) => histquery.domains(historyStore.data.visits, f),
+  // ...and per tab (Theo tab)
+  tabs: (f) => histquery.tabs(historyStore.data.visits, f),
   // ...and taken out, all those matching (the words typed, the site, the time span): how many
   removeWhere(f) {
     const { keep, removed } = histquery.without(historyStore.data.visits, f);

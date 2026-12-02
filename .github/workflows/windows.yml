@@ -1,0 +1,112 @@
+# Builds TyranWeb for Windows on GitHub's own runners from this repository's source.
+#  - A tag v<version> (the version in package.json): TyranWeb.exe is signed through SignPath
+#    Foundation (docs/CODE_SIGNING.md; the request waits for an approver in SignPath), then the zip
+#    and its .sha256, named as scripts/release.ps1 names them (the in-app updater reads them), go
+#    into a DRAFT release of that tag: it is published by hand after a look at it.
+#  - Run by hand (workflow_dispatch): the same build, unsigned, kept as the run's artifact.
+# Signing waits until SignPath is set up: repository variable SIGNPATH_ORGANIZATION_ID and secret
+# SIGNPATH_API_TOKEN; without them a tag gets an unsigned draft.
+name: Windows build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write # the draft release
+      actions: read # SignPath fetches the unsigned TyranWeb.exe from this run
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # (electron-builder fetches its own copy of Electron)
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false' # (no certificate on the runner: signing is SignPath's)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") { throw "Tag $env:GITHUB_REF_NAME is not v$v (package.json)" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - run: npm ci
+
+      - name: Build
+        run: npx electron-builder --win dir --publish never
+
+      - name: Keep the unsigned TyranWeb.exe for SignPath
+        id: unsigned
+        if: github.ref_type == 'tag' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TyranWeb-exe-unsigned
+          path: dist/win-unpacked/TyranWeb.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Sign TyranWeb.exe (SignPath Foundation)
+        if: steps.unsigned.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'TyranWeb' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          # (Windows' version form of the build, as electron-builder writes it: 1.2.3 -> 1.2.3.0)
+          parameters: |
+            version: "${{ steps.ver.outputs.version }}.0"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600 # (an hour for the approver)
+          output-artifact-directory: dist/signed
+
+      - name: Put the signed TyranWeb.exe in the build
+        if: steps.unsigned.outcome == 'success'
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature dist/signed/TyranWeb.exe
+          if ($sig.Status -ne 'Valid') { throw "Signed TyranWeb.exe: $($sig.Status) $($sig.StatusMessage)" }
+          "Signed by: $($sig.SignerCertificate.Subject)"
+          Copy-Item -Force dist/signed/TyranWeb.exe dist/win-unpacked/TyranWeb.exe
+
+      - name: Zip
+        shell: pwsh
+        run: ./scripts/release.ps1
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TyranWeb-${{ steps.ver.outputs.version }}-win-x64
+          path: |
+            dist/TyranWeb-${{ steps.ver.outputs.version }}-win-x64.zip
+            dist/TyranWeb-${{ steps.ver.outputs.version }}-win-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Draft release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          # (a release made by hand already has its files: left as it is)
+          gh release view "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { "Release v$env:VERSION exists: not changed"; exit 0 }
+          $notes = "Code signing policy: https://github.com/$env:GITHUB_REPOSITORY/blob/main/docs/CODE_SIGNING.md"
+          gh release create "v$env:VERSION" "dist/TyranWeb-$env:VERSION-win-x64.zip" "dist/TyranWeb-$env:VERSION-win-x64.zip.sha256" --repo $env:GITHUB_REPOSITORY --draft --verify-tag --title "TyranWeb $env:VERSION" --notes $notes

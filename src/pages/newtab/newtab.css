@@ -128,7 +128,7 @@ html.tools-hidden #clock-wrap {
   text-align: left;
 }
 html.tools-hidden #clock {
-  font-size: clamp(40px, 5vw, 64px);
+  --clock-base: clamp(40px, 5vw, 64px);
 }
 html.tools-hidden #date {
   margin-top: 4px;
@@ -138,8 +138,10 @@ html.tools-hidden #greeting {
   font-size: 15px;
 }
 #clock {
-  font-family: 'Segoe UI Variable Display', var(--font);
-  font-size: clamp(60px, 9vw, 108px);
+  --clock-base: clamp(60px, 9vw, 108px);
+  color: var(--clock-c, var(--text));
+  font-family: var(--clock-font, 'Segoe UI Variable Display', var(--font));
+  font-size: calc(var(--clock-base) * var(--clock-scale, 1) * var(--clock-k, 1));
   font-weight: 300;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -574,54 +576,286 @@ html.lobby-touch body {
   user-select: none;
 }
 
-/* "Sắp xếp": blocks dragged to a place of their own (left / top set by newtab.js) */
+/* "Sắp xếp" (arrange.js): blocks placed where they were put (left / top), scaled from their top
+   left corner, faded */
 #hero.placed,
 #search.placed,
-#dial.placed {
+#dial.placed,
+#weather.placed {
   position: fixed !important;
   margin: 0 !important;
   z-index: 3;
+  transform-origin: 0 0;
+  opacity: var(--block-o, 1);
 }
 #search.placed {
-  width: min(620px, 92vw);
+  width: min(620px, calc(100vw - 16px));
 }
+/* (the shortcuts wrap inside their width: never past it) */
 #dial.placed {
-  width: min(760px, 92vw);
+  width: min(calc(var(--cols, 6) * 96px + (var(--cols, 6) - 1) * 14px), calc(100vw - 16px));
+  grid-template-columns: repeat(auto-fill, 96px);
 }
 html.arranging #hero,
 html.arranging #search,
-html.arranging #dial {
-  outline: 2px dashed rgba(var(--accent-rgb), 0.85);
-  outline-offset: 6px;
-  border-radius: 18px;
-  cursor: grab;
+html.arranging #dial,
+html.arranging #weather {
+  outline: 1.5px dashed rgba(var(--accent-rgb), 0.7);
+  outline-offset: 0;
+  cursor: move;
   user-select: none;
 }
-html.arranging .dragging {
-  cursor: grabbing !important;
-  opacity: 0.9;
+html.arranging #hero:hover,
+html.arranging #search:hover,
+html.arranging #dial:hover,
+html.arranging #weather:hover {
+  outline: 2px solid rgba(var(--accent-rgb), 0.9);
 }
+html.arranging .dragging {
+  cursor: move !important;
+}
+/* the overlay: the grid, the snapping guides, the selection's frame and handles, the readout */
+#arrange-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+#arrange-ui[hidden],
+#arrange-ui [hidden] {
+  display: none !important;
+}
+.ar-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to right, rgba(var(--accent-rgb), 0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(var(--accent-rgb), 0.16) 1px, transparent 1px);
+  background-size: 5% 5%;
+}
+.ar-grid::before,
+.ar-grid::after {
+  content: '';
+  position: absolute;
+  background: rgba(var(--accent-rgb), 0.45);
+}
+.ar-grid::before {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+}
+.ar-grid::after {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+}
+.ar-line {
+  position: absolute;
+  background: #ff2d87;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.6);
+}
+.ar-line.v {
+  width: 1px;
+}
+.ar-line.h {
+  height: 1px;
+}
+.ar-box {
+  position: absolute;
+  border: 1.5px solid var(--accent);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+.ar-h {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  pointer-events: auto;
+}
+.ar-nw {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+.ar-ne {
+  left: 100%;
+  top: 0;
+  cursor: nesw-resize;
+}
+.ar-sw {
+  left: 0;
+  top: 100%;
+  cursor: nesw-resize;
+}
+.ar-se {
+  left: 100%;
+  top: 100%;
+  cursor: nwse-resize;
+}
+.ar-w,
+.ar-e {
+  top: 50%;
+  width: 8px;
+  height: 22px;
+  margin: -11px 0 0 -4px;
+  border-radius: 4px;
+  cursor: ew-resize;
+  display: none;
+}
+.ar-w {
+  left: 0;
+}
+.ar-e {
+  left: 100%;
+}
+.ar-box.wide .ar-w,
+.ar-box.wide .ar-e {
+  display: block;
+}
+.ar-tag {
+  position: absolute;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(20, 18, 24, 0.86);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+/* the toolbar: at the bottom (at the top when the block selected is down there) */
 #arrange-bar {
   position: fixed;
   z-index: 20;
-  top: 14px;
+  bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px 8px 16px;
-  border-radius: 999px;
+  justify-content: center;
+  gap: 4px;
+  width: max-content; /* (one row while the window is wide enough) */
+  max-width: calc(100vw - 24px);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
   background: var(--glass-strong);
   box-shadow: 0 10px 32px var(--shadow-color);
-  font-size: 13px;
+  font-size: 12.5px;
+  backdrop-filter: blur(var(--frost-blur, 16px)) saturate(1.3);
 }
-#arrange-bar[hidden] {
-  display: none;
+#arrange-bar.top {
+  top: 14px;
+  bottom: auto;
+}
+#arrange-bar[hidden],
+#arrange-bar [hidden] {
+  display: none !important;
 }
 #arrange-bar .primary {
   background: var(--accent);
   color: var(--on-accent);
+}
+.ar-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.ar-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+.ar-btn.on {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.ar-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ar-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--line);
+}
+.ar-sel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ar-name {
+  padding: 0 4px;
+  color: var(--accent-strong);
+}
+.ar-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--hover);
+}
+.ar-lab {
+  display: inline-grid;
+  place-items: center;
+  min-width: 12px;
+  color: var(--text-2);
+  font-weight: 700;
+}
+.ar-unit {
+  color: var(--text-3);
+}
+.ar-num {
+  width: 46px;
+  height: 24px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ar-num:focus {
+  outline: 2px solid var(--accent);
+  background: var(--surface);
+}
+.ar-wrap-align {
+  position: relative;
+}
+.ar-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass-strong);
+  box-shadow: 0 10px 28px var(--shadow-color);
+}
+#arrange-bar.top .ar-pop {
+  top: calc(100% + 10px);
+  bottom: auto;
 }
 html.arranging #arrange {
   background: var(--accent);
@@ -636,4 +870,547 @@ html.arranging #arrange {
   border-color: transparent;
   background: var(--accent);
   color: var(--on-accent, #fff);
+}
+
+/* ---------------------------------------------------------------- the clock's looks
+   (Settings → Trang tab mới: style, font, colour, size; newtab.js sets data-clock and the vars) */
+html[data-clock-color='accent'] #clock {
+  --clock-c: var(--accent-strong);
+}
+html[data-clock-color='custom'] #clock {
+  --clock-c: var(--clock-custom, var(--text));
+}
+html[data-clock='bold'] #clock {
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+html[data-clock='minimal'] #clock {
+  --clock-k: 0.72;
+  font-weight: 200;
+  letter-spacing: 0.14em;
+}
+html[data-clock='minimal'] #clock .colon {
+  margin: 0 0.04em;
+  opacity: 0.5;
+}
+/* hours over minutes, the minutes outlined */
+html[data-clock='stacked'] #clock {
+  --clock-k: 0.92;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: 800;
+  line-height: 0.84;
+  letter-spacing: -0.04em;
+}
+html.tools-hidden[data-clock='stacked'] #clock {
+  align-items: flex-start;
+}
+html[data-clock='stacked'] #clock .mm {
+  color: transparent;
+  -webkit-text-stroke: max(1.5px, 0.025em) var(--clock-c, var(--text));
+}
+html[data-clock='stacked'] #clock .sec {
+  -webkit-text-stroke: 0;
+}
+/* an LCD on a dark plate, its colon blinking */
+html[data-clock='digital'] #clock {
+  --clock-k: 0.8;
+  display: inline-block;
+  padding: 0.12em 0.32em;
+  border-radius: 0.2em;
+  background: rgba(10, 12, 18, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.25);
+  font-family: var(--clock-font, 'Cascadia Mono', Consolas, monospace);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 0.18em currentColor;
+}
+html[data-clock='digital'][data-clock-color='theme'] #clock {
+  --clock-c: #9dffc8;
+}
+html[data-clock='digital'] #clock .sec {
+  color: inherit;
+  opacity: 0.75;
+}
+html[data-clock='digital'] #clock .colon,
+html[data-clock='neon'] #clock .colon {
+  animation: colon-blink 1s steps(1) infinite;
+}
+@keyframes colon-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+/* thin tubes of light */
+html[data-clock='neon'] #clock {
+  font-weight: 200;
+  text-shadow: 0 0 0.04em #fff, 0 0 0.12em currentColor, 0 0 0.32em currentColor, 0 0 0.6em rgba(var(--accent-rgb), 0.7);
+}
+html[data-clock='neon'][data-clock-color='theme'] #clock {
+  --clock-c: var(--accent);
+}
+/* flip cards: each digit on a dark card, a changed one turning over */
+html[data-clock='flip'] #clock {
+  --clock-k: 0.78;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.05em;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-shadow: none;
+  perspective: 600px;
+}
+html[data-clock='flip'][data-clock-color='theme'] #clock {
+  --clock-c: #f4f2f4;
+}
+html[data-clock='flip'] #clock .fl {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 0.72em;
+  height: 1.08em;
+  border-radius: 0.12em;
+  background: linear-gradient(180deg, #34323a 0 50%, #26242b 50% 100%);
+  box-shadow: 0 0.06em 0.16em rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+html[data-clock='flip'] #clock .fl::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: max(1px, 0.012em);
+  background: rgba(0, 0, 0, 0.55);
+}
+html[data-clock='flip'] #clock .fl b {
+  font-weight: inherit;
+  line-height: 1;
+}
+html[data-clock='flip'] #clock .fl.turn b {
+  animation: flip-in 520ms cubic-bezier(0.3, 1.25, 0.5, 1);
+  transform-origin: 50% 50%;
+}
+@keyframes flip-in {
+  from {
+    opacity: 0.2;
+    transform: rotateX(95deg);
+  }
+}
+html[data-clock='flip'] #clock .colon {
+  color: var(--text);
+  text-shadow: var(--glow);
+}
+html[data-clock='flip'] #clock .sec {
+  align-self: flex-end;
+}
+/* a face with hands */
+html[data-clock='analog'] #clock {
+  width: calc(clamp(150px, 17vw, 210px) * var(--clock-scale, 1));
+  line-height: 0;
+  text-shadow: none;
+}
+html.tools-hidden[data-clock='analog'] #clock {
+  width: calc(clamp(96px, 9vw, 124px) * var(--clock-scale, 1));
+}
+#clock svg.analog {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 6px 22px var(--shadow-color));
+}
+#clock svg.analog .face {
+  fill: rgba(var(--surface-rgb), 0.55);
+  stroke: rgba(var(--surface-rgb), 0.9);
+  stroke-width: 2;
+}
+#clock svg.analog .tk {
+  stroke: var(--clock-c, var(--text));
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.45;
+}
+#clock svg.analog .tk.big {
+  stroke-width: 3;
+  opacity: 0.9;
+}
+#clock svg.analog .hand {
+  stroke: var(--clock-c, var(--text));
+  stroke-linecap: round;
+}
+#clock svg.analog .hand.h {
+  stroke-width: 6;
+}
+#clock svg.analog .hand.m {
+  stroke-width: 4;
+}
+#clock svg.analog .hand.s,
+#clock svg.analog .pin {
+  stroke: var(--accent);
+  fill: var(--accent);
+  stroke-width: 1.6;
+}
+
+/* ---------------------------------------------------------------- Thời tiết (weather.js)
+   a card in the top right corner (movable by Sắp xếp); its sky is the day's */
+#weather {
+  position: fixed;
+  top: 62px; /* (under the row of buttons in that corner) */
+  right: 18px;
+  z-index: 2;
+  width: 272px;
+  overflow: hidden;
+  border-radius: 26px;
+  color: #fff;
+  background-color: #3a7bd5;
+  box-shadow: 0 18px 44px rgba(10, 30, 70, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  font-family: 'Segoe UI Variable Text', var(--font);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  animation: rise 500ms var(--ease);
+  transition: background-color 700ms var(--ease);
+}
+#weather.placed {
+  right: auto !important;
+}
+/* ...and under the live wallpaper's row too, when it has buttons */
+body:has(#live-tools > :not([hidden])) #weather:not(.placed) {
+  top: 102px;
+}
+#weather[data-kind='clear'] {
+  background-color: #2f86e6;
+}
+#weather[data-kind='partly'] {
+  background-color: #4a8fd8;
+}
+#weather[data-kind='night'] {
+  background-color: #1b2547;
+}
+#weather[data-kind='cloudy'] {
+  background-color: #64799a;
+}
+#weather[data-kind='rain'] {
+  background-color: #4b5d78;
+}
+#weather[data-kind='storm'] {
+  background-color: #2d2a4a;
+}
+#weather[data-kind='snow'] {
+  background-color: #8ea6c4;
+}
+#weather[data-kind='fog'] {
+  background-color: #8b95a3;
+}
+.wx-bg,
+.wx-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wx-sky {
+  opacity: 0;
+  transition: opacity 700ms var(--ease);
+}
+.wx-sky.on {
+  opacity: 1;
+}
+.wx-sky .blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(18px);
+}
+.wx-sky .glow {
+  top: -60px;
+  right: -50px;
+  width: 200px;
+  height: 200px;
+  background: radial-gradient(circle, rgba(255, 220, 120, 0.85), rgba(255, 190, 80, 0) 68%);
+  animation: wx-breathe 7s ease-in-out infinite;
+}
+.wx-sky .cool {
+  bottom: -90px;
+  left: -60px;
+  width: 260px;
+  height: 200px;
+  background: radial-gradient(circle, rgba(120, 220, 255, 0.55), transparent 70%);
+  animation: wx-drift 14s ease-in-out infinite alternate;
+}
+.wx-sky .cloud {
+  width: 190px;
+  height: 90px;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.55), transparent);
+  animation: wx-drift 16s ease-in-out infinite alternate;
+}
+.wx-sky .c1 {
+  top: 10px;
+  left: -40px;
+}
+.wx-sky .c2 {
+  top: 80px;
+  right: -60px;
+  animation-duration: 21s;
+  animation-direction: alternate-reverse;
+}
+.wx-sky .c3 {
+  bottom: 10px;
+  left: 40px;
+  opacity: 0.7;
+  animation-duration: 18s;
+}
+.wx-sky .moonglow {
+  top: -50px;
+  right: -40px;
+  width: 180px;
+  height: 180px;
+  background: radial-gradient(circle, rgba(255, 236, 180, 0.4), transparent 70%);
+}
+.wx-sky .mist {
+  inset: -40px -40px auto;
+  height: 160px;
+  background: radial-gradient(closest-side, rgba(220, 230, 245, 0.35), transparent);
+}
+.wx-sky .dark {
+  inset: -30px;
+  background: radial-gradient(circle at 70% 10%, rgba(120, 90, 200, 0.45), transparent 60%);
+}
+.wx-sky .haze {
+  left: -30%;
+  width: 160%;
+  height: 70px;
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  filter: blur(14px);
+  animation: wx-slide 12s linear infinite alternate;
+}
+.wx-sky .h1 {
+  top: 60px;
+}
+.wx-sky .h2 {
+  top: 150px;
+  animation-duration: 17s;
+  animation-direction: alternate-reverse;
+}
+.wx-sky .star {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #fff;
+  animation: wx-twinkle 3s ease-in-out infinite;
+}
+.wx-sky .drop {
+  position: absolute;
+  top: -20px;
+  width: 1.5px;
+  height: 16px;
+  border-radius: 1px;
+  background: linear-gradient(transparent, rgba(220, 235, 255, 0.75));
+  animation: wx-rain 0.7s linear infinite;
+}
+.wx-sky .drop.hard {
+  height: 22px;
+}
+.wx-sky .flake {
+  position: absolute;
+  top: -10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  animation: wx-snow 6s linear infinite;
+}
+.wx-sky .flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.55);
+  opacity: 0;
+  animation: wx-flash 7s ease-out infinite;
+}
+@keyframes wx-breathe {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.8;
+  }
+}
+@keyframes wx-drift {
+  to {
+    transform: translateX(40px);
+  }
+}
+@keyframes wx-slide {
+  to {
+    transform: translateX(18%);
+  }
+}
+@keyframes wx-twinkle {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes wx-rain {
+  to {
+    transform: translate(-14px, 330px);
+  }
+}
+@keyframes wx-snow {
+  to {
+    transform: translate(18px, 330px);
+  }
+}
+@keyframes wx-flash {
+  0%,
+  86%,
+  100% {
+    opacity: 0;
+  }
+  87% {
+    opacity: 0.9;
+  }
+  89% {
+    opacity: 0.1;
+  }
+  91% {
+    opacity: 0.7;
+  }
+}
+.wx-body {
+  position: relative;
+  padding: 18px 20px 12px;
+}
+.wx-place {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wx-day {
+  margin-top: 1px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.wx-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0 4px;
+}
+.wx-temp {
+  font-family: 'Segoe UI Variable Display', var(--font);
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.wx-ico {
+  display: grid;
+  width: 54px;
+  height: 54px;
+}
+.wx-ico svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.18));
+}
+.wx-cond {
+  font-size: 14px;
+  font-weight: 600;
+}
+.wx-hl {
+  margin-top: 1px;
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+.morph {
+  display: inline-block;
+}
+.wx-days {
+  position: relative;
+  display: flex;
+  margin: 4px 10px 14px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.wx-days button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 0 5px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.8;
+  cursor: pointer;
+  transition: opacity 200ms;
+}
+.wx-days button:hover,
+.wx-days button[aria-selected='true'] {
+  opacity: 1;
+}
+.wd-ico {
+  width: 18px;
+  height: 18px;
+}
+.wd-ico svg {
+  width: 100%;
+  height: 100%;
+}
+.wx-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 12px rgba(0, 0, 0, 0.12);
+  transition: transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1), width 420ms var(--ease);
+}
+.wx-src {
+  position: absolute;
+  right: 14px;
+  bottom: 1px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 9.5px;
+  text-decoration: none;
+}
+.wx-src:hover {
+  color: #fff;
+}
+/* (a window not wide enough for the card beside the search bar and shortcuts: a smaller card) */
+@media (max-width: 1360px) {
+  #weather {
+    width: 226px;
+    border-radius: 22px;
+  }
+  .wx-body {
+    padding: 13px 16px 8px;
+  }
+  .wx-place {
+    font-size: 15px;
+  }
+  .wx-temp {
+    font-size: 42px;
+  }
+  .wx-ico {
+    width: 42px;
+    height: 42px;
+  }
+  .wx-days {
+    margin: 2px 8px 12px;
+  }
+  .wx-days button {
+    padding: 5px 0 4px;
+    font-size: 10.5px;
+  }
+  .wd-ico {
+    width: 15px;
+    height: 15px;
+  }
 }

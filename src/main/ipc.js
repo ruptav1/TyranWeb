@@ -203,6 +203,10 @@ function register({ onSettings } = {}) {
   // those matching deleted (main/histquery.js)
   handle('history:find', (e, f) => data.history.find(f));
   handle('history:domains', (e, f) => data.history.domains(f));
+  // ...per tab (Theo tab), the tabs open now among them, and one of those shown
+  handle('history:tabs', (e, f) => data.history.tabs(f));
+  handle('tabs:openKeys', () => windows.openTabKeys());
+  handle('tabs:focusKey', (e, key) => windows.focusTab(String(key || '')));
   handle('history:removeWhere', (e, f) => {
     const n = data.history.removeWhere(f);
     if (n) broadcast('history:changed');
@@ -225,6 +229,7 @@ function register({ onSettings } = {}) {
   handle('privhistory:hidden', (e, wcId) => privHistory.hide(guestOf(e, wcId).id), { uiOnly: true });
   handle('privhistory:find', (e, f) => (fromPage(e, 'history'), privHistory.find(e.sender.id, f)));
   handle('privhistory:domains', (e, f) => (fromPage(e, 'history'), privHistory.domains(e.sender.id, f)));
+  handle('privhistory:tabs', (e, f) => (fromPage(e, 'history'), privHistory.tabs(e.sender.id, f)));
   handle('privhistory:remove', (e, ids) => (fromPage(e, 'history'), privHistory.remove(e.sender.id, Array.isArray(ids) ? ids : [])));
   handle('privhistory:removeWhere', (e, f) => (fromPage(e, 'history'), privHistory.removeWhere(e.sender.id, f)));
   handle('privhistory:check', (e, pin) => (fromPage(e, 'settings'), privHistory.check(pin)));
@@ -573,6 +578,9 @@ function register({ onSettings } = {}) {
     { uiOnly: true }
   );
   handle('anime:today', (e, genre) => services.animeOfTheDay(genre));
+  // Thời tiết (main/weather.js): places named like the words typed, the forecast of the one picked
+  handle('weather:places', (e, q) => require('./weather').places(String(q || ''), require('./i18n').current().split('-')[0]));
+  handle('weather:forecast', () => require('./weather').forecast());
   handle('suggest', (e, text) => services.suggest(String(text || '')));
 
   // ---- privacy ----
@@ -660,6 +668,8 @@ function register({ onSettings } = {}) {
       return null;
     }
   };
+  // (a tab's lasting key: Lịch sử → Theo tab)
+  const keyOf = (t) => (/^[\w-]{6,40}$/.test(String(t?.key || '')) ? { key: t.key } : {});
   handle('session:update', (e, tabs, active) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const clean = (Array.isArray(tabs) ? tabs : [])
@@ -668,7 +678,7 @@ function register({ onSettings } = {}) {
       .map((t) => {
         const wc = liveTab(e, t.wcId);
         const history = wc ? tabHistory.read(wc) : tabHistory.clean(t.history);
-        return { url: t.url, title: String(t.title || ''), favicon: String(t.favicon || ''), pinned: !!t.pinned, ...(wc ? { wcId: wc.id } : {}), ...(history ? { history } : {}) };
+        return { url: t.url, title: String(t.title || ''), favicon: String(t.favicon || ''), pinned: !!t.pinned, ...keyOf(t), ...(wc ? { wcId: wc.id } : {}), ...(history ? { history } : {}) };
       });
     windows.updateSession(win.id, clean, active | 0);
   }, { uiOnly: true });
@@ -685,7 +695,7 @@ function register({ onSettings } = {}) {
       .map((t) => {
         const wc = liveTab(e, t.wcId);
         const history = wc ? tabHistory.read(wc) : tabHistory.clean(t.history);
-        return { url: t.url.slice(0, 8192), title: String(t.title || '').slice(0, 500), favicon: String(t.favicon || '').slice(0, 100000), pinned: !!t.pinned, ...(history ? { history } : {}) };
+        return { url: t.url.slice(0, 8192), title: String(t.title || '').slice(0, 500), favicon: String(t.favicon || '').slice(0, 100000), pinned: !!t.pinned, ...keyOf(t), ...(history ? { history } : {}) };
       });
   const entryOf = (e) => windows.windows.get(BrowserWindow.fromWebContents(e.sender)?.id);
   handle('win:strip', (e, r) => {
@@ -753,7 +763,8 @@ function register({ onSettings } = {}) {
   handle('winhistory:open', (e, id) => {
     const g = (data.windowHistoryStore.data.items || []).find((x) => x.id === id);
     if (!g) return false;
-    windows.createWindow({ restore: { tabs: g.tabs, active: g.active | 0 } });
+    const open = new Set(windows.openTabKeys());
+    windows.createWindow({ restore: { tabs: g.tabs.map(({ key, ...t }) => (key && !open.has(key) ? { ...t, key } : t)), active: g.active | 0 } });
     return true;
   });
   handle('winhistory:remove', (e, id) => {
@@ -774,7 +785,7 @@ function register({ onSettings } = {}) {
   handle('closed:add', (e, tab) => {
     if (!tab || typeof tab.url !== 'string' || !/^[\w-]{1,80}$/.test(String(tab.id))) return;
     const history = tabHistory.clean(tab.history);
-    const keep = { id: String(tab.id), url: tab.url.slice(0, 8192), title: String(tab.title || '').slice(0, 500), favicon: String(tab.favicon || '').slice(0, 100000), index: Math.max(0, tab.index | 0), pinned: !!tab.pinned, ...(history ? { history } : {}) };
+    const keep = { id: String(tab.id), url: tab.url.slice(0, 8192), title: String(tab.title || '').slice(0, 500), favicon: String(tab.favicon || '').slice(0, 100000), index: Math.max(0, tab.index | 0), pinned: !!tab.pinned, ...keyOf(tab), ...(history ? { history } : {}) };
     windows.addClosed(BrowserWindow.fromWebContents(e.sender).id, keep);
   }, { uiOnly: true });
   handle('closed:remove', (e, id) => windows.removeClosed(String(id)), { uiOnly: true });

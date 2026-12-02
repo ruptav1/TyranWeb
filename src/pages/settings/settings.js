@@ -271,16 +271,9 @@ function thumbOf(url) {
   return url.replace('/assets/wallpapers/', '/assets/wallpapers/thumbs/');
 }
 
-function appearance() {
-  const swatches = h('div', { class: 'swatches' });
-  for (const c of ACCENTS) {
-    const b = h('button', { type: 'button', class: 'swatch', style: { background: c }, title: c });
-    b.addEventListener('click', () => setValue('appearance.accent', c));
-    swatches.append(b);
-  }
-  bind(swatches, () => $$('.swatch', swatches).forEach((n) => n.classList.toggle('on', n.title.toLowerCase() === S.appearance.accent.toLowerCase())));
-
-  const fonts = [
+// the fonts offered (the interface's, the clock's): Windows' own, then the user's
+function fontOptions() {
+  return [
     ['"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif', t('Segoe UI Variable (mặc định)')],
     ['"Segoe UI", system-ui, sans-serif', 'Segoe UI'],
     ['"Yu Gothic UI", "Segoe UI", sans-serif', t('Yu Gothic UI (Nhật)')],
@@ -294,6 +287,18 @@ function appearance() {
     // (the user's own, added below)
     ...[...new Set((S.appearance.customFonts || []).map((f) => f.family))].map((f) => [`"${f}", "Segoe UI", system-ui, sans-serif`, f]),
   ];
+}
+
+function appearance() {
+  const swatches = h('div', { class: 'swatches' });
+  for (const c of ACCENTS) {
+    const b = h('button', { type: 'button', class: 'swatch', style: { background: c }, title: c });
+    b.addEventListener('click', () => setValue('appearance.accent', c));
+    swatches.append(b);
+  }
+  bind(swatches, () => $$('.swatch', swatches).forEach((n) => n.classList.toggle('on', n.title.toLowerCase() === S.appearance.accent.toLowerCase())));
+
+  const fonts = fontOptions();
 
   return [
     ...head(t('Giao diện')),
@@ -769,9 +774,15 @@ function cursorSection() {
     if (now === sig) return;
     sig = now;
     box.innerHTML = '';
-    const setCursor = (patch) => api.invoke('settings:set', { appearance: { cursor: patch } });
+    const setCursor = async (patch) => {
+      await api.invoke('settings:set', { appearance: { cursor: patch } });
+      S.appearance.cursor = { ...(S.appearance.cursor || {}), ...patch };
+      update();
+    };
+    // (drawn again at once: the button pressed keeps the focus, and a section holding the focus is
+    // not redrawn by the settings coming back, so "Tự chọn"'s file rows never came)
     const rows = [
-      row(t('Kiểu con trỏ'), '', seg('appearance.cursor.set', [['system', 'Windows'], ['sakura', 'Sakura'], ['night', t('Đêm')], ['mint', t('Bạc hà')], ['custom', t('Tự chọn')]])),
+      row(t('Kiểu con trỏ'), '', seg('appearance.cursor.set', [['system', 'Windows'], ['sakura', 'Sakura'], ['night', t('Đêm')], ['mint', t('Bạc hà')], ['custom', t('Tự chọn')]], () => update())),
     ];
     if (c.set === 'custom') {
       for (const [slot, label] of CURSOR_SLOTS) {
@@ -1931,8 +1942,13 @@ function newtab() {
     section_(
       row(t('Tên của bạn'), '', text('general.userName', 'VD: Kyon')),
       row(t('Đồng hồ'), '', sw('newtab.showClock')),
+      row(t('Kiểu đồng hồ'), '', select('newtab.clockStyle', [['classic', t('Cổ điển')], ['bold', t('Đậm')], ['minimal', t('Tối giản')], ['stacked', t('Xếp chồng')], ['digital', t('Điện tử')], ['flip', t('Lật số')], ['neon', 'Neon'], ['analog', t('Kim')]])),
+      row(t('Phông chữ đồng hồ'), '', select('newtab.clockFont', [['', t('Theo kiểu đồng hồ')], ...fontOptions()])),
+      row(t('Màu đồng hồ'), '', seg('newtab.clockColor', [['theme', t('Theo giao diện')], ['accent', t('Màu nhấn')], ['custom', t('Tự chọn')]], () => render()), get('newtab.clockColor') === 'custom' ? color('newtab.clockCustomColor') : null),
+      row(t('Cỡ đồng hồ'), '', range('newtab.clockSize', 0.6, 1.6, 0.05, fmt.pct)),
       row(t('Định dạng 24 giờ'), '', sw('newtab.clock24h')),
       row(t('Hiện giây'), '', sw('newtab.showSeconds')),
+      row(t('Hiện ngày'), '', sw('newtab.showDate')),
       row(t('Lời chào'), '', sw('newtab.showGreeting')),
       row(t('Nội dung lời chào'), '', text('newtab.greetingText', t('Theo giờ trong ngày'), { width: 300 })),
       row(t('Nền kính sau đồng hồ'), '', sw('newtab.heroGlass')),
@@ -1953,12 +1969,53 @@ function newtab() {
       row(t('Hiện lối tắt (speed dial)'), '', sw('newtab.showSpeedDial')),
       row(t('Số cột'), '', range('newtab.speedDialColumns', 3, 10, 1, (v) => t('{0} cột', v)))
     ),
+    // (a forecast card: main/weather.js; its choices only once it is switched on)
+    stitle(t('Thời tiết')),
+    section_(
+      row(t('Hiện dự báo thời tiết'), '', sw('newtab.weather', () => render())),
+      ...(get('newtab.weather') ? [...weatherPlaceRows(), row(t('Đơn vị'), '', seg('newtab.weatherUnit', [['c', '°C'], ['f', '°F']]))] : [])
+    ),
     stitle(t('Anime hôm nay')),
     section_(
       row(t('Gợi ý một anime 2000–2010 mỗi ngày'), '', sw('newtab.showAnime')),
       row(t('Thể loại'), '', select('newtab.animeGenre', [['Slice of Life', 'Slice of Life'], ['Romance', 'Romance'], ['Comedy', 'Comedy'], ['Drama', 'Drama'], ['Action', 'Action'], ['Mecha', 'Mecha'], ['Sci-Fi', 'Sci-Fi'], ['Fantasy', 'Fantasy'], ['Mystery', 'Mystery'], ['Music', 'Music'], ['all', t('Tất cả')]]))
     ),
   ];
+}
+
+// Thời tiết's place: looked up by name (main/weather.js), one of those found picked
+function weatherPlaceRows() {
+  const named = (p) => [p.name, p.admin !== p.name && p.admin, p.country].filter(Boolean).join(', ');
+  const label = h('span', { class: 'muted place-now' });
+  bind(label, () => (label.textContent = S.newtab.weatherPlace ? named(S.newtab.weatherPlace) : t('Chưa chọn')));
+  const input = h('input', { type: 'search', class: 'input', placeholder: t('Tìm thành phố…'), autocomplete: 'off', spellcheck: 'false', style: { width: '220px' } });
+  const found = h('div', { class: 'place-list', hidden: true });
+  let mine = 0;
+  input.addEventListener(
+    'input',
+    debounce(async () => {
+      const my = ++mine;
+      const q = input.value.trim();
+      if (q.length < 2) return (found.hidden = true);
+      const list = await api.invoke('weather:places', q).catch(() => null);
+      if (my !== mine) return;
+      found.innerHTML = '';
+      if (!list || !list.length) found.append(h('div', { class: 'faint place-none', text: list ? t('Không tìm thấy gì') : t('Không kết nối được') }));
+      for (const p of list || []) {
+        const b = h('button', { type: 'button', class: 'place-item' }, h('b', { text: p.name }), h('span', { class: 'muted', text: [p.admin !== p.name && p.admin, p.country].filter(Boolean).join(', ') }));
+        b.addEventListener('click', async () => {
+          await set('newtab.weatherPlace', p);
+          input.value = '';
+          found.hidden = true;
+          label.textContent = named(p);
+        });
+        found.append(b);
+      }
+      found.hidden = false;
+    }, 300)
+  );
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && found.querySelector('.place-item')?.click());
+  return [row(t('Địa điểm'), '', label, input), found];
 }
 
 // The VirusTotal API key (main/virustotal.js): tried, then kept encrypted by main; never shown again

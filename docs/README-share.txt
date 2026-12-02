@@ -1,4 +1,4 @@
-TyranWeb 1.1.88 — trình duyệt anime (Windows 10/11, 64-bit)
+TyranWeb 1.1.89 — trình duyệt anime (Windows 10/11, 64-bit)
 ==========================================================
 
 CÁCH CHẠY
@@ -108,6 +108,11 @@ GHI CHÚ
   một dòng kèm số lần truy cập; bấm vào để xem và tìm trong các trang của nó), sắp xếp truy cập nhiều
   nhất / ít nhất, gần đây nhất, A → Z, Z → A, mở nhiều nhất. Đang tìm hoặc lọc thì nút xoá thành
   "Xóa N mục có “…”": xoá hết những mục khớp từ khoá (bấm hai lần).
+- Lịch sử → Trang web → Theo tab: mỗi tab một dòng (trang mới nhất, số trang, các trang web, từ
+  giờ nào tới giờ nào; tab còn đang mở có nhãn "Đang mở" và nút chuyển tới nó). Bấm vào để xem các
+  trang tab đó đã mở theo đúng thứ tự, đánh số, tìm trong tab đó. Tab giữ nguyên lịch sử của nó khi
+  ngủ, kéo sang cửa sổ khác, đóng rồi mở lại (Ctrl+Shift+T) hay khi mở lại app. Chỉ có từ bản này
+  trở đi: lịch sử cũ không biết trang nào thuộc tab nào.
 - Gợi ý trên thanh địa chỉ: không dấu, nhiều từ không cần đúng thứ tự; trang mở nhiều và mới mở
   lên trước.
 - Lịch sử tab ẩn danh (Cài đặt → Ẩn danh, mặc định tắt): các trang mở trong tab và cửa sổ ẩn danh
@@ -178,6 +183,22 @@ GHI CHÚ
   kết quả, cả tìm từ thanh địa chỉ, tab mới hay ô tìm của trang). Không cần bật Đổi vị trí, nên
   vẫn nhanh như thường. Gợi ý khi gõ của Google và DuckDuckGo cũng theo nước đó. DuckDuckGo chỉ có
   khoảng 60 khu vực; Cốc Cốc không có lựa chọn này.
+- Đồng hồ ở trang tab mới (Cài đặt → Trang tab mới): 8 kiểu (Cổ điển, Đậm, Tối giản, Xếp chồng,
+  Điện tử, Lật số, Neon, Kim), phông chữ riêng (cả phông bạn tự thêm), màu theo giao diện / màu nhấn /
+  tự chọn, cỡ 60–160%, ẩn hoặc hiện ngày.
+- Sắp xếp trang tab mới (nút bố cục ở góc trên bên phải): bấm một khối (đồng hồ, ô tìm kiếm, lối
+  tắt, thời tiết) để chọn, kéo để di chuyển; kéo góc để phóng to / thu nhỏ, kéo cạnh để đổi chiều
+  rộng (ô tìm kiếm, lối tắt). Khối không bao giờ ra khỏi màn hình, kể cả khi đổi cỡ cửa sổ. Khi kéo,
+  khối tự bắt thẳng hàng với giữa trang, mép trang, mép và tâm các khối khác (đường hồng hiện ra; giữ
+  Alt để kéo tự do), kèm số X / Y theo % của trang. Thanh công cụ: hoàn tác / làm lại (Ctrl+Z,
+  Ctrl+Y), lưới 5%, bật / tắt tự căn, nhập vị trí X / Y theo %, cỡ %, rộng %, độ đục, căn trái /
+  giữa / phải / trên / giữa / dưới theo trang, đặt khối về chỗ cũ, về mặc định. Phím mũi tên dịch
+  1 px (Shift: 10 px); Esc bỏ chọn rồi thoát. Lúc ẩn và lúc hiện thanh tìm kiếm có bố cục riêng.
+- Thời tiết ở trang tab mới (Cài đặt → Trang tab mới → Thời tiết, mặc định tắt): tìm và chọn thành
+  phố, °C hoặc °F. Thẻ ở góc trên bên phải (kéo đi chỗ khác bằng nút Sắp xếp): nhiệt độ bây giờ,
+  cao / thấp, 5 ngày tới; bấm một ngày thì chữ đổi tại chỗ và nền trời đổi theo thời tiết hôm đó
+  (nắng, đêm sao, mây, mưa, dông, tuyết, sương mù). Dữ liệu của Open-Meteo (open-meteo.com, miễn
+  phí, CC BY 4.0); chỉ gửi tên thành phố bạn tìm và toạ độ nơi bạn chọn, không tự dò vị trí của máy.
 - Giao diện "Trong suốt": mỗi nút trên thanh công cụ (và cụm 3 nút của cửa sổ) nằm trên một miếng
   kính mờ nhỏ, nên vẫn dễ nhìn trên mọi hình nền; nút đang không bấm được chỉ mờ biểu tượng. Menu
   dài hơn cửa sổ thì cuộn được.

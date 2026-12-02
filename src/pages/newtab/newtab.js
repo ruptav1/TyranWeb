@@ -1,15 +1,72 @@
 import { api, boot, onSettings, h, $, esc, hostOf, host, openUrl } from 'tyran://shared/page.js';
 import { icon } from 'tyran://shared/icons.js';
-import { t, LANG } from 'tyran://shared/i18n.js';
+import { t, LANG, LOCALE } from 'tyran://shared/i18n.js';
+import { weatherCard } from './weather.js';
+import * as arrange from './arrange.js';
 
 let S = null;
 const DAYS = [t('Chủ nhật'), t('Thứ hai'), t('Thứ ba'), t('Thứ tư'), t('Thứ năm'), t('Thứ sáu'), t('Thứ bảy')];
 
 // ---------------------------------------------------------------- clock & greeting
+// The clock's look (Settings → Trang tab mới): its style, font, colour and size, as variables and
+// attributes the page's CSS reads; the hands of the analog one drawn here.
+const CLOCK_STYLES = ['classic', 'bold', 'minimal', 'stacked', 'digital', 'flip', 'neon', 'analog'];
+function clockLook(n) {
+  const root = document.documentElement;
+  const style = CLOCK_STYLES.includes(n.clockStyle) ? n.clockStyle : 'classic';
+  root.dataset.clock = style;
+  root.dataset.clockColor = ['accent', 'custom'].includes(n.clockColor) ? n.clockColor : 'theme';
+  if (n.clockColor === 'custom' && /^#[0-9a-f]{3,8}$/i.test(n.clockCustomColor || '')) root.style.setProperty('--clock-custom', n.clockCustomColor);
+  else root.style.removeProperty('--clock-custom');
+  if (n.clockFont) root.style.setProperty('--clock-font', n.clockFont);
+  else root.style.removeProperty('--clock-font');
+  root.style.setProperty('--clock-scale', String(Math.min(1.6, Math.max(0.6, Number(n.clockSize) || 1))));
+  return style;
+}
+
+let flipShown = '';
+const colon = '<span class="colon">:</span>';
+function drawDigits(el, style, { hh, mm, ss, suffix }, seconds) {
+  const sec = seconds ? `<span class="sec">${ss}</span>` : '';
+  const ampm = suffix ? `<span class="sec ampm">${suffix}</span>` : '';
+  if (style === 'stacked') {
+    el.innerHTML = `<span class="hh">${hh}</span><span class="mm">${mm}${sec}${ampm}</span>`;
+  } else if (style === 'flip') {
+    // each digit on a card; a digit that changed turns over onto its new value
+    const text = hh + mm + (seconds ? ss : '');
+    const card = (i) => `<span class="fl${flipShown && flipShown[i] !== text[i] ? ' turn' : ''}"><b>${text[i]}</b></span>`;
+    el.innerHTML = `${card(0)}${card(1)}${colon}${card(2)}${card(3)}${seconds ? colon + card(4) + card(5) : ''}${ampm}`;
+    flipShown = text;
+  } else {
+    el.innerHTML = `${hh}${colon}${mm}${sec}${ampm}`;
+  }
+}
+
+// the analog face: drawn once, its hands turned
+function drawAnalog(el, d, seconds) {
+  if (!el.querySelector('svg.analog')) {
+    const ticks = Array.from({ length: 60 }, (_, i) => {
+      const big = i % 5 === 0;
+      return `<line class="${big ? 'tk big' : 'tk'}" x1="100" y1="${big ? 14 : 16}" x2="100" y2="${big ? 28 : 22}" transform="rotate(${i * 6} 100 100)"/>`;
+    }).join('');
+    el.innerHTML = `<svg class="analog" viewBox="0 0 200 200" aria-hidden="true"><circle class="face" cx="100" cy="100" r="94"/>${ticks}
+      <line class="hand h" x1="100" y1="108" x2="100" y2="52"/><line class="hand m" x1="100" y1="112" x2="100" y2="30"/><line class="hand s" x1="100" y1="118" x2="100" y2="22"/><circle class="pin" cx="100" cy="100" r="5"/></svg>`;
+  }
+  const s = d.getSeconds();
+  const m = d.getMinutes() + s / 60;
+  const hr = (d.getHours() % 12) + m / 60;
+  el.querySelector('.hand.h').setAttribute('transform', `rotate(${hr * 30} 100 100)`);
+  el.querySelector('.hand.m').setAttribute('transform', `rotate(${m * 6} 100 100)`);
+  const sh = el.querySelector('.hand.s');
+  sh.setAttribute('transform', `rotate(${s * 6} 100 100)`);
+  sh.style.display = seconds ? '' : 'none';
+}
+
 let clockTimer;
 function tick() {
   const n = S.newtab;
   const d = new Date();
+  const style = clockLook(n);
   let hh = d.getHours();
   let suffix = '';
   if (!n.clock24h) {
@@ -18,7 +75,14 @@ function tick() {
   }
   const mm = String(d.getMinutes()).padStart(2, '0');
   const ss = String(d.getSeconds()).padStart(2, '0');
-  $('#clock').innerHTML = `${String(hh).padStart(2, '0')}:${mm}${n.showSeconds ? `<span class="sec">${ss}</span>` : ''}${suffix ? `<span class="sec">${suffix}</span>` : ''}`;
+  const el = $('#clock');
+  if (style === 'analog') drawAnalog(el, d, n.showSeconds);
+  else {
+    if (el.querySelector('svg.analog')) el.innerHTML = '';
+    if (style !== 'flip') flipShown = '';
+    drawDigits(el, style, { hh: String(hh).padStart(2, '0'), mm, ss, suffix }, n.showSeconds);
+  }
+  $('#date').hidden = n.showDate === false;
   $('#date').textContent = t('{0}, {1} tháng {2}, {3}', DAYS[d.getDay()], d.getDate(), d.getMonth() + 1, d.getFullYear());
   const h24 = d.getHours();
   const [vi, jp] =
@@ -263,100 +327,9 @@ $('#store').onclick = () => openUrl('tyran://store/');
 $('#toggle-dial').addEventListener('click', () => api.invoke('settings:set', { newtab: { hideTools: !S.newtab.hideTools } }));
 
 // ---------------------------------------------------------------- arranging
-// "Sắp xếp": the clock, the search bar and the shortcuts can be dragged anywhere. Each state (tools
-// shown / hidden) keeps its own places, saved as the block's centre in fractions of the page so they
-// hold when the window is resized; blocks never placed keep their usual spot.
-const BLOCKS = { hero: '#hero', search: '#search', dial: '#dial' };
-const stateKey = () => (S.newtab.hideTools ? 'hidden' : 'shown');
-let arranging = false;
-
-function placeBlocks() {
-  if (!S) return; // (not booted yet)
-  const pos = S.newtab.positions?.[stateKey()] || {};
-  for (const [name, sel] of Object.entries(BLOCKS)) {
-    const el = $(sel);
-    const p = pos[name];
-    el.classList.toggle('placed', !!p);
-    if (!p) {
-      el.style.left = el.style.top = '';
-      continue;
-    }
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    el.style.left = `${Math.round(Math.min(innerWidth - w, Math.max(0, p.x * innerWidth - w / 2)))}px`;
-    el.style.top = `${Math.round(Math.min(innerHeight - h, Math.max(0, p.y * innerHeight - h / 2)))}px`;
-  }
-}
-addEventListener('resize', () => placeBlocks());
-// a block that changes size (the clock's text, the shortcuts redrawn) stays centred on its place
-const sizes = new ResizeObserver(() => !drag && placeBlocks());
-for (const sel of Object.values(BLOCKS)) sizes.observe($(sel));
-
-const arrangeBar = h(
-  'div',
-  { id: 'arrange-bar', hidden: true },
-  h('span', { text: t('Kéo các khối tới chỗ bạn muốn · bấm nút con mắt để sắp cho lúc ẩn / hiện công cụ') }),
-  h('button', { type: 'button', class: 'glass-btn wide', text: t('Về mặc định'), onclick: () => api.invoke('settings:set', { newtab: { positions: { [stateKey()]: null } } }) }),
-  h('button', { type: 'button', class: 'glass-btn wide primary', text: t('Xong'), onclick: () => setArranging(false) })
-);
-document.body.append(arrangeBar);
-
-function setArranging(on) {
-  arranging = on;
-  document.documentElement.classList.toggle('arranging', on);
-  arrangeBar.hidden = !on;
-}
-$('#arrange').addEventListener('click', () => setArranging(!arranging));
-
-// dragging a block; near the page's middle lines it snaps onto them
-let drag = null;
-addEventListener(
-  'pointerdown',
-  (e) => {
-    if (!arranging || e.button !== 0) return;
-    const entry = Object.entries(BLOCKS).find(([, sel]) => e.target.closest(sel));
-    if (!entry) return;
-    const el = $(entry[1]);
-    if (getComputedStyle(el).visibility === 'hidden') return;
-    e.preventDefault();
-    const r = el.getBoundingClientRect();
-    drag = { name: entry[0], el, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
-    el.classList.add('placed', 'dragging');
-    el.setPointerCapture(e.pointerId);
-  },
-  true
-);
-addEventListener('pointermove', (e) => {
-  if (!drag) return;
-  let x = e.clientX - drag.dx;
-  let y = e.clientY - drag.dy;
-  if (Math.abs(x + drag.w / 2 - innerWidth / 2) < 14) x = innerWidth / 2 - drag.w / 2;
-  if (Math.abs(y + drag.h / 2 - innerHeight / 2) < 14) y = innerHeight / 2 - drag.h / 2;
-  x = Math.min(innerWidth - drag.w, Math.max(0, x));
-  y = Math.min(innerHeight - drag.h, Math.max(0, y));
-  drag.el.style.left = `${Math.round(x)}px`;
-  drag.el.style.top = `${Math.round(y)}px`;
-  drag.x = (x + drag.w / 2) / innerWidth;
-  drag.y = (y + drag.h / 2) / innerHeight;
-});
-addEventListener('pointerup', () => {
-  if (!drag) return;
-  const { name, el, x, y } = drag;
-  el.classList.remove('dragging');
-  drag = null;
-  if (x !== undefined) api.invoke('settings:set', { newtab: { positions: { [stateKey()]: { [name]: { x: +x.toFixed(4), y: +y.toFixed(4) } } } } });
-});
-// while arranging, clicks on the blocks only move them (no opening shortcuts, no glass toggle)
-addEventListener(
-  'click',
-  (e) => {
-    if (arranging && Object.values(BLOCKS).some((sel) => e.target.closest(sel))) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  },
-  true
-);
+// "Sắp xếp": the blocks placed, sized and faded freely, as in a design tool (arrange.js)
+arrange.init();
+$('#arrange').addEventListener('click', () => arrange.setOn(!arrange.isOn()));
 
 // The clock, date and greeting glide (and shrink) between the middle and the top-left corner:
 // measured before and after the layout changes, then animated from the old place to the new:
@@ -387,7 +360,7 @@ const UI = 'button, a, input, select, textarea, label, [role="button"], [content
 // middle with the search bar and shortcuts shown
 $('#hero').addEventListener('click', () => {
   const n = S.newtab;
-  if (arranging) return;
+  if (arrange.isOn()) return;
   if (n.hideTools) api.invoke('settings:set', { newtab: { heroGlass: n.heroGlass === false } });
   else api.invoke('settings:set', { newtab: n.heroGlass !== false && n.heroGlassMid ? { heroGlassMid: false } : { heroGlass: true, heroGlassMid: true } });
 });
@@ -404,11 +377,11 @@ let touching = null;
 const touch = (type, e) => host('lobby-touch', { type, x: e.clientX, y: e.clientY });
 // (a press on the empty background: the music's bars along the foot are under it, in the window)
 addEventListener('click', (e) => {
-  if (arranging || e.button !== 0 || e.target.closest(UI)) return;
+  if (arrange.isOn() || e.button !== 0 || e.target.closest(UI)) return;
   host('wall-click', { x: e.clientX, y: e.clientY });
 });
 addEventListener('pointerdown', (e) => {
-  if (arranging || e.button !== 0 || !e.isPrimary || !lobbyTouchable() || e.target.closest(UI)) return;
+  if (arrange.isOn() || e.button !== 0 || !e.isPrimary || !lobbyTouchable() || e.target.closest(UI)) return;
   e.preventDefault();
   touching = e.pointerId;
   document.documentElement.setPointerCapture(e.pointerId);
@@ -438,7 +411,7 @@ onSettings((s) => {
   if (hide !== document.documentElement.classList.contains('tools-hidden')) {
     const flip = () => {
       document.documentElement.classList.toggle('tools-hidden', hide);
-      placeBlocks(); // (each state has its own places)
+      arrange.update(S); // (each state has its own places)
     };
     if (booted) glideHero(flip);
     else flip();
@@ -491,6 +464,7 @@ onSettings((s) => {
   renderDial();
   renderAnime();
   renderCredit();
-  placeBlocks(); // (once the clock and the shortcuts are drawn, at their real size)
+  weatherCard($('#weather'), s, { locale: LOCALE, openUrl });
+  arrange.update(s); // (once the clock and the shortcuts are drawn, at their real size)
   booted = true; // (the page opens already in place; later changes glide)
 });

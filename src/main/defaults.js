@@ -111,6 +111,19 @@ const SETTINGS = {
     showClock: true,
     clock24h: true,
     showSeconds: false,
+    showDate: true,
+    // the clock's look: classic | bold | minimal | stacked | digital | flip | neon | analog; its font
+    // ('' the style's own), colour (theme | accent | custom: clockCustomColor) and size (× 0.6–1.6)
+    clockStyle: 'classic',
+    clockFont: '',
+    clockColor: 'theme',
+    clockCustomColor: '#ffffff',
+    clockSize: 1,
+    // Thời tiết: a forecast card (main/weather.js), off until switched on; the place looked up and
+    // picked ({ name, admin, country, cc, lat, lon }), °C or °F
+    weather: false,
+    weatherPlace: null,
+    weatherUnit: 'c',
     showGreeting: true,
     greetingText: '', // (the line under the clock; empty: by the time of day)
     showSearch: true,

@@ -2,7 +2,16 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.88/TyranWeb-1.1.88-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.89/TyranWeb-1.1.89-win-x64.zip)
+
+[Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.89:
+- **History → By tab**: every tab's pages in the order it opened them, the tabs still open marked (switch to one from there), search or delete one tab's pages. A tab keeps its history while asleep, moved to another window, closed and reopened, or after a restart.
+- **New tab clock**: 8 styles (classic, bold, minimal, stacked, digital, flip, neon, analog), its own font, colour and size, the date on or off.
+- **Weather** on the new tab page (off by default): look up a city, today and the next 5 days, each day with its own animated sky (sun, starry night, clouds, rain, storm, snow, fog). Data from Open-Meteo; only the city name you search for and the place's coordinates are sent.
+- **Arrange** rebuilt like a design tool: blocks never go off screen, corners resize, sides change the width of the search bar and shortcuts, smart guides snap to the page and the other blocks, X / Y in percent, size, width, opacity, align to page, grid, undo / redo, arrow keys.
+- Fixes: the custom cursor's file rows show as soon as "Custom" is picked; a page opened from the address bar no longer gets the previous site's icon in History.
 
 New in 1.1.88:
 - **History**: search without Vietnamese marks and in any word order ("site:youtube.com" too), a time range (today, yesterday, 7 or 30 days, this month, dates picked), by time or by site (each site with its number of visits; open one to search its pages), sorted by most or least visited, latest, A→Z, Z→A. While searching, the delete button deletes every item matching the words typed.

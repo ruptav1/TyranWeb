@@ -171,11 +171,14 @@ function unseal(line, key) {
 }
 
 // A record into the list read: a visit ('v') or what changed in one ('u': a title, an icon, a time).
+// (the tab a page was opened in: its lasting key, ui/js/tabs.js; Lịch sử → Theo tab)
+const tabKey = (k) => (/^[\w-]{6,40}$/.test(String(k || '')) ? String(k) : '');
+
 function apply(r) {
   if (!r || typeof r !== 'object') return;
   if (r.k === 'v' && r.id && r.url) {
     if (index.has(r.id)) return;
-    const v = { id: r.id, url: String(r.url), title: String(r.title || r.url), favicon: iconOf(r.favicon), time: Number(r.time) || 0 };
+    const v = { id: r.id, url: String(r.url), title: String(r.title || r.url), favicon: iconOf(r.favicon), time: Number(r.time) || 0, ...(tabKey(r.tab) ? { tab: r.tab } : {}) };
     visits.push(v);
     index.set(v.id, v);
   } else if (r.k === 'u') {
@@ -258,18 +261,19 @@ function read(key) {
 }
 
 // ---------------------------------------------------------------- written by the tabs
-function add({ url, title, favicon } = {}) {
+function add({ url, title, favicon, tab } = {}) {
   if (!recording() || !/^https?:\/\//i.test(url || '') || !ensureHead()) return false;
   const now = Date.now();
   const last = recent[recent.length - 1];
-  if (last && last.url === url && now - last.time < MERGE_WINDOW) {
+  tab = tabKey(tab);
+  if (last && last.url === url && last.tab === tab && now - last.time < MERGE_WINDOW) {
     last.time = now;
     queue({ k: 'u', id: last.id, time: now, ...(title ? { title: String(title).slice(0, 500) } : {}), ...(favicon ? { favicon: iconOf(favicon) } : {}) });
   } else {
     const id = uid();
-    recent.push({ id, url, time: now });
+    recent.push({ id, url, time: now, tab });
     if (recent.length > 300) recent.shift();
-    queue({ k: 'v', id, url: url.slice(0, 8192), title: String(title || url).slice(0, 500), favicon: iconOf(favicon), time: now });
+    queue({ k: 'v', id, url: url.slice(0, 8192), title: String(title || url).slice(0, 500), favicon: iconOf(favicon), time: now, ...(tab ? { tab } : {}) });
   }
   return true;
 }
@@ -424,6 +428,7 @@ function need(wcId) {
 
 const find = (wcId, f) => (need(wcId), histquery.find(visits, f));
 const domains = (wcId, f) => (need(wcId), histquery.domains(visits, f));
+const tabs = (wcId, f) => (need(wcId), histquery.tabs(visits, f));
 
 function removeWhere(wcId, f) {
   need(wcId);
@@ -476,6 +481,7 @@ module.exports = {
   hide,
   find,
   domains,
+  tabs,
   remove,
   removeWhere,
   set onChange(fn) {

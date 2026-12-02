@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration for TyranWeb, the one to set in the SignPath project. What
+     .github/workflows/windows.yml sends is a zip with TyranWeb.exe alone; only TyranWeb.exe is
+     signed. Electron's own files in the release (ffmpeg.dll, vulkan-1.dll...) are upstream binaries:
+     SignPath Foundation's terms do not allow signing them, and they ship as Electron ships them.
+     The workflow gives "version" as Windows writes the build's version (1.2.3 -> 1.2.3.0). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="TyranWeb.exe" product-name="TyranWeb" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

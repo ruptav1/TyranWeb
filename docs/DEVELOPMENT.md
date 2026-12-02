@@ -118,3 +118,18 @@ Dữ liệu người dùng (cài đặt, lịch sử, dấu trang…) nằm tron
 - Trang web không thể mở hoặc điều hướng tới trang nội bộ `tyran://`.
 - Các lệnh IPC nhạy cảm chỉ nhận yêu cầu từ giao diện trình duyệt.
 - Nền web động chạy trong một session riêng, không có preload, bị từ chối mọi quyền (camera, vị trí, thông báo…), không được tải file hay mở cửa sổ. Mỗi gói nền web có origin riêng (`livewp://<id>/`) nên không đọc được dữ liệu của nhau.
+
+## Phát hành và ký số (SignPath Foundation)
+
+- `.github/workflows/windows.yml` build TyranWeb trên máy của GitHub từ mã nguồn trong repo. Đẩy tag
+  `v<version>` (đúng version trong `package.json`) thì nó ký `TyranWeb.exe` qua SignPath, nén zip +
+  `.sha256` bằng `scripts/release.ps1` rồi tạo một release **nháp** của tag đó; xem lại rồi bấm phát hành.
+  Release đã có sẵn (tạo bằng tay) thì để nguyên. Chạy tay (Run workflow) thì chỉ build, không ký.
+- Chỉ ký `TyranWeb.exe` (`.signpath/artifact-configuration.xml`); các DLL của Electron là file gốc của
+  Electron, điều khoản của SignPath Foundation không cho ký.
+- Cần trong repo trên GitHub: biến `SIGNPATH_ORGANIZATION_ID` (và nếu khác mặc định:
+  `SIGNPATH_PROJECT_SLUG` = `TyranWeb`, `SIGNPATH_POLICY_SLUG` = `release-signing`), secret
+  `SIGNPATH_API_TOKEN`. Chưa có thì release nháp không được ký.
+- Mỗi yêu cầu ký phải được duyệt trong SignPath (trong vòng 1 giờ, không thì chạy lại job).
+- Trang bắt buộc: [Code signing policy](CODE_SIGNING.md), [Privacy policy](PRIVACY.md); README và ghi
+  chú phát hành phải có link "Code signing policy".

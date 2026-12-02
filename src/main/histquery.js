@@ -8,7 +8,9 @@
 //  - newest or oldest first, by name (A→Z, Z→A), or the pages opened most first (each page once,
 //    with how many times);
 //  - the same visits counted per site (Theo trang web): most or fewest visits first, by name, or
-//    the most recent first.
+//    the most recent first;
+//  - ...or per tab they were opened in (Theo tab: the tab's lasting key, v.tab), each with its pages
+//    in the order it opened them; one tab's only with f.tab.
 
 const MARKS = /[̀-ͯ]/g;
 const cache = new Map();
@@ -64,7 +66,9 @@ function matcher(f = {}) {
   const since = Number(f.since) || 0;
   const until = Number(f.until) || 0;
   const url = typeof f.url === 'string' ? f.url : ''; // (one page: every visit of it)
+  const tab = typeof f.tab === 'string' ? f.tab : ''; // (one tab: the pages opened in it)
   return (v) => {
+    if (tab && v.tab !== tab) return false;
     if (since && v.time < since) return false;
     if (until && v.time >= until) return false;
     if (url && v.url !== url) return false;
@@ -81,7 +85,7 @@ function matcher(f = {}) {
 }
 
 // (nothing narrows it: every visit)
-const isEmpty = (f = {}) => !String(f.text || '').trim() && !cleanHost(f.host) && !Number(f.since) && !Number(f.until) && !f.url;
+const isEmpty = (f = {}) => !String(f.text || '').trim() && !cleanHost(f.host) && !Number(f.since) && !Number(f.until) && !f.url && !f.tab;
 
 const nameKey = (v) => fold(v.title || v.url).replace(/^[^\p{L}\p{N}]+/u, '');
 const byName = (a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
@@ -160,6 +164,36 @@ function domains(visits, f = {}) {
   return { rows: list.slice(offset, offset + limit), total, count: list.length };
 }
 
+// The tabs the visits matching were opened in: { rows: [{ tab, pages, first, last, url, title,
+// favicon, hosts }], total, count }; the latest page opened first ('recent'), the tab opened first
+// ('old'), or the most pages first ('most'). Visits from before tabs had keys are in none.
+function tabs(visits, f = {}) {
+  const ok = matcher(f);
+  const sort = f.sort || 'recent';
+  const limit = Math.max(1, Math.min(5000, Number(f.limit) || 300));
+  const offset = Math.max(0, Number(f.offset) || 0);
+  const by = new Map();
+  let total = 0;
+  for (const v of visits) {
+    if (!v.tab || !ok(v)) continue;
+    total++;
+    const d = by.get(v.tab);
+    if (!d) by.set(v.tab, { tab: v.tab, pages: 1, first: v.time, last: v.time, url: v.url, title: v.title || '', favicon: v.favicon || '', hosts: [hostOf(v.url)] });
+    else {
+      d.pages++;
+      if (v.time < d.first) d.first = v.time;
+      if (v.time >= d.last) Object.assign(d, { last: v.time, url: v.url, title: v.title || v.url, favicon: v.favicon || '' }); // (the latest page, as it is)
+      const h = hostOf(v.url);
+      if (h && !d.hosts.includes(h) && d.hosts.length < 6) d.hosts.push(h);
+    }
+  }
+  const list = [...by.values()];
+  if (sort === 'old') list.sort((a, b) => a.first - b.first);
+  else if (sort === 'most') list.sort((a, b) => b.pages - a.pages || b.last - a.last);
+  else list.sort((a, b) => b.last - a.last);
+  return { rows: list.slice(offset, offset + limit), total, count: list.length };
+}
+
 // The visits left once the ones matching are taken out, and how many went.
 function without(visits, f = {}) {
   const ok = matcher(f);
@@ -228,4 +262,4 @@ function suggest(visits, text, limit = 6) {
     .map(({ url, title, favicon }) => ({ url, title, favicon }));
 }
 
-module.exports = { fold, hostOf, parse, matcher, isEmpty, find, domains, without, suggest };
+module.exports = { fold, hostOf, parse, matcher, isEmpty, find, domains, tabs, without, suggest };

@@ -23,8 +23,8 @@ const isPages = () => mode === 'pages' || mode === 'private';
 // time or per site, each with its order, one site picked; the matching ones deleted together
 // (main/histquery.js)
 const SRC = {
-  pages: { find: (f) => api.invoke('history:find', f), domains: (f) => api.invoke('history:domains', f), removeWhere: (f) => api.invoke('history:removeWhere', f), remove: (ids) => api.invoke('history:remove', ids) },
-  private: { find: (f) => api.invoke('privhistory:find', f), domains: (f) => api.invoke('privhistory:domains', f), removeWhere: (f) => api.invoke('privhistory:removeWhere', f), remove: (ids) => api.invoke('privhistory:remove', ids) },
+  pages: { find: (f) => api.invoke('history:find', f), domains: (f) => api.invoke('history:domains', f), tabs: (f) => api.invoke('history:tabs', f), removeWhere: (f) => api.invoke('history:removeWhere', f), remove: (ids) => api.invoke('history:remove', ids) },
+  private: { find: (f) => api.invoke('privhistory:find', f), domains: (f) => api.invoke('privhistory:domains', f), tabs: (f) => api.invoke('privhistory:tabs', f), removeWhere: (f) => api.invoke('privhistory:removeWhere', f), remove: (ids) => api.invoke('privhistory:remove', ids) },
 };
 const src = () => SRC[mode];
 const SORTS = {
@@ -42,8 +42,13 @@ const SORTS = {
     ['az', t('Tên miền A → Z')],
     ['za', t('Tên miền Z → A')],
   ],
+  tabs: [
+    ['recent', t('Dùng gần đây nhất')],
+    ['old', t('Mở sớm nhất')],
+    ['most', t('Nhiều trang nhất')],
+  ],
 };
-const tools = { span: 'all', view: 'time', sort: { time: 'new', sites: 'most' }, from: '', to: '' };
+const tools = { span: 'all', view: 'time', sort: { time: 'new', sites: 'most', tabs: 'recent' }, from: '', to: '' };
 let site = '';
 let total = 0;
 let quietUntil = 0; // (a row deleted here: the list is not made again for it)
@@ -164,6 +169,7 @@ async function load(reset) {
   const my = gen;
   if (mode === 'private' && reset && !(await privateOpen(my))) return;
   if (tools.view === 'sites') return reset && loadSites(my);
+  if (tools.view === 'tabs') return reset && loadTabs(my);
   loading = true;
   if (reset) {
     offset = 0;
@@ -271,6 +277,115 @@ function fillSite(inside, d) {
   go(true);
 }
 
+// ---- Theo tab: each tab the pages matching were opened in (its lasting key: ui/js/tabs.js), its
+// latest page, how many, the sites; one open now is gone to; pressed, its pages show in the order
+// it opened them, with a search of its own; deleted (its pages matching)
+async function loadTabs(my) {
+  let res;
+  let open = [];
+  try {
+    [res, open] = await Promise.all([src().tabs(filter({ sort: tools.sort.tabs, limit: 1000 })), mode === 'pages' ? api.invoke('tabs:openKeys').catch(() => []) : []]);
+  } catch {
+    res = null;
+  }
+  if (my !== gen) return;
+  if (!res) return mode === 'private' && load(true);
+  total = res.total;
+  showCount(res.count);
+  list.innerHTML = '';
+  const live = new Set(open);
+  for (const d of res.rows) list.append(...tabRow(d, live.has(d.tab)));
+  if (!list.children.length) empty(narrowed() ? t('Không tìm thấy gì') : t('Chưa có tab nào được ghi lại'));
+  $('#more').textContent = res.count > res.rows.length ? t('Còn {0} tab nữa: tìm hoặc chọn khoảng thời gian để thu hẹp', (res.count - res.rows.length).toLocaleString(LOCALE)) : '';
+}
+
+const timeOf = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? clock(ms) : `${shortDate(ms)} ${clock(ms)}`);
+
+function tabRow(d, isOpen) {
+  const row = h('div', { class: `list-item tab-row${isOpen ? ' live' : ''}`, title: d.url });
+  const n = d.pages.toLocaleString(LOCALE);
+  const span = d.first === d.last ? timeOf(d.last) : `${timeOf(d.first)} → ${timeOf(d.last)}`;
+  row.innerHTML = `<span class="chev">${icon('chevronRight', 14)}</span>${faviconHtml(d.favicon, d.title, d.url)}
+      <span class="li-text"><span class="li-title">${esc(d.title || d.url)}${isOpen ? `<span class="tab-live">${esc(t('Đang mở'))}</span>` : ''}</span><span class="li-sub">${esc([d.hosts.slice(0, 4).join(' · '), span].filter(Boolean).join('  ·  '))}</span></span>
+      <span class="site-count" title="${esc(t('{0} trang đã mở trong tab này', n))}">${n}</span>
+      <span class="li-actions">${isOpen ? `<button class="icon-btn" data-act="go" title="${esc(t('Chuyển tới tab'))}">${icon('tabs', 15)}</button>` : ''}<button class="icon-btn" data-act="tab" title="${esc(t('Mở trang cuối trong tab mới'))}">${icon('external', 15)}</button><button class="icon-btn" data-act="del" title="${esc(t('Xóa {0} trang của tab này', n))}">${icon('trash', 15)}</button></span>`;
+  const inside = h('div', { class: 'site-inside tab-trail', hidden: true });
+  row.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'go') return api.invoke('tabs:focusKey', d.tab);
+    if (act === 'tab') return openUrl(d.url, true, true);
+    if (act === 'del') {
+      return twice(e.target.closest('[data-act]'), async () => {
+        await src().removeWhere(filter({ tab: d.tab }));
+        load(true);
+      });
+    }
+    if (inside.hidden && !inside.children.length) fillTab(inside, d);
+    inside.hidden = !inside.hidden;
+    row.classList.toggle('open', !inside.hidden);
+  });
+  return [row, inside];
+}
+
+// a tab's pages, in the order it opened them (numbered), the day written where it changes
+function fillTab(inside, d) {
+  const q = h('input', { class: 'input site-q', type: 'search', placeholder: t('Tìm trong tab này…') });
+  const rows = h('div', { class: 'site-rows trail' });
+  const more = h('button', { type: 'button', class: 'btn small ghost', text: t('Xem thêm'), hidden: true });
+  let off = 0;
+  let mine = 0;
+  let day = '';
+  const go = async (reset) => {
+    const my = reset ? ++mine : mine;
+    if (reset) {
+      off = 0;
+      day = '';
+    }
+    const words = [text, q.value.trim()].filter(Boolean).join(' ');
+    const r = await src()
+      .find(filter({ tab: d.tab, text: words, sort: 'old', limit: 100, offset: off }))
+      .catch(() => null);
+    if (my !== mine || !r) return;
+    if (reset) rows.innerHTML = '';
+    r.rows.forEach((v, i) => {
+      const dl = dayLabel(v.time);
+      if (dl !== day) {
+        day = dl;
+        rows.append(h('div', { class: 'trail-day', text: dl }));
+      }
+      rows.append(trailRow(v, off + i + 1));
+    });
+    off += r.rows.length;
+    if (!rows.children.length) rows.append(h('div', { class: 'faint site-empty', text: t('Không tìm thấy gì') }));
+    more.hidden = off >= r.count;
+  };
+  q.addEventListener('input', debounce(() => go(true), 150));
+  q.addEventListener('click', (e) => e.stopPropagation());
+  more.addEventListener('click', () => go(false));
+  if (d.pages > 6) inside.append(q);
+  inside.append(rows, more);
+  go(true);
+}
+
+function trailRow(v, n) {
+  const item = h('div', { class: 'list-item trail-item', title: v.url });
+  item.innerHTML = `<span class="trail-n">${n}</span><span class="time">${clock(v.time)}</span>${faviconHtml(v.favicon, v.title, v.url)}
+      <span class="li-text"><span class="li-title">${esc(v.title || v.url)}</span><span class="li-sub">${esc(hostOf(v.url))}</span></span>
+      <span class="li-actions"><button class="icon-btn" data-act="tab" title="${esc(t('Mở trong tab mới'))}">${icon('external', 15)}</button><button class="icon-btn" data-act="del" title="${esc(t('Xóa khỏi lịch sử'))}">${icon('trash', 15)}</button></span>`;
+  item.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'del') {
+      quietUntil = Date.now() + 1500;
+      await src().remove([v.id]);
+      item.remove();
+      total = Math.max(0, total - 1);
+      showCount();
+    } else if (act === 'tab') openUrl(v.url, true, true);
+    else openUrl(v.url, e.ctrlKey);
+  });
+  return item;
+}
+
 function pickSite(host) {
   site = host || '';
   if (site && tools.view === 'sites') tools.view = 'time';
@@ -281,7 +396,8 @@ function pickSite(host) {
 // How many there are, and what the delete button deletes: every visit, or those matching.
 function showCount(sites) {
   const n = total.toLocaleString(LOCALE);
-  $('#count').textContent = tools.view === 'sites' && sites !== undefined ? t('{0} trang web · {1} mục', sites.toLocaleString(LOCALE), n) : t('{0} mục', n);
+  $('#count').textContent =
+    sites === undefined || tools.view === 'time' ? t('{0} mục', n) : tools.view === 'tabs' ? t('{0} tab · {1} mục', sites.toLocaleString(LOCALE), n) : t('{0} trang web · {1} mục', sites.toLocaleString(LOCALE), n);
   const btn = $('#clear');
   if (!isPages() || btn.dataset.armed) return;
   btn.lastElementChild.textContent = !narrowed() ? t('Xóa lịch sử') : text ? t('Xóa {0} mục có “{1}”', n, text) : t('Xóa {0} mục đã lọc', n);
@@ -571,7 +687,7 @@ document.addEventListener('visibilitychange', () => {
   else if (mode === 'private' && priv?.pin && !priv.open) load(true);
 });
 window.addEventListener('scroll', () => {
-  if (isPages() && tools.view === 'sites') return;
+  if (isPages() && tools.view !== 'time') return;
   if (window.innerHeight + window.scrollY > document.body.scrollHeight - 400) load(false);
 });
 $('#clear').addEventListener('click', async () => {

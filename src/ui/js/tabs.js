@@ -7,6 +7,10 @@ import { t } from 'tyran://shared/i18n.js';
 
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 let seq = 0;
+// A tab's key: the same while the tab lives on (asleep, in another window, closed and reopened,
+// restored at the next start), written with each page it opens (Lịch sử → Theo tab)
+const KEY = /^[\w-]{6,40}$/;
+const newKey = () => 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 export const T = {
   list: [],
@@ -29,8 +33,11 @@ function partition(tab) {
 export const hasIncognito = () => S.private || T.list.some((t) => t.incognito);
 
 // ---------------------------------------------------------------- creation
-export function createTab({ url = NEWTAB, background = false, index, pinned = false, title, favicon, sleeping = false, openerId, incognito = false, history = null } = {}) {
+export function createTab({ url = NEWTAB, background = false, index, pinned = false, title, favicon, sleeping = false, openerId, incognito = false, history = null, key } = {}) {
+  // (a key already used by a tab of this window: this one is another tab)
+  if (!KEY.test(key || '') || T.list.some((x) => x.key === key)) key = newKey();
   const tab = {
+    key,
     // (a page opened from an incognito tab is incognito too)
     incognito: !!(S.private || incognito || (openerId && byId(openerId)?.incognito)),
     id: `t${++seq}`,
@@ -116,7 +123,7 @@ function keepHistory(tab, history) {
 
 // a tab as another window is given it (its back/forward list read from its page there, or the one it keeps)
 export function tabPayload(tab) {
-  return { url: tab.url, title: tab.title, favicon: tab.favicon, pinned: tab.pinned, wcId: tab.ready ? tab.wcId : null, history: tab.ready ? null : tab.history };
+  return { url: tab.url, title: tab.title, favicon: tab.favicon, pinned: tab.pinned, key: tab.key, wcId: tab.ready ? tab.wcId : null, history: tab.ready ? null : tab.history };
 }
 
 // its back/forward list as the page has it now (or the one it keeps while it has none)
@@ -131,6 +138,7 @@ function wire(tab, wv) {
   // a page opened goes into the history; an incognito tab's only into its own, encrypted, when that
   // is switched on (Settings → Ẩn danh, main/privhistory.js)
   const record = (kind, entry) => {
+    entry = kind === 'add' ? { ...entry, tab: tab.key } : entry;
     if (!tab.incognito) api.invoke(`history:${kind}`, entry);
     else if (S.settings?.privacy?.privateHistory) api.invoke(`privhistory:${kind}`, entry).catch(() => {});
   };
@@ -166,7 +174,8 @@ function wire(tab, wv) {
   });
 
   wv.addEventListener('did-navigate', (e) => {
-    if (hostOf(e.url) !== hostOf(tab.url) || isInternal(e.url)) tab.favicon = '';
+    // (the icon is the site's it came from: tab.url is already the new address when navigate() opened it)
+    if (hostOf(e.url) !== (tab.faviconOf ?? hostOf(tab.url)) || isInternal(e.url)) tab.favicon = '';
     tab.url = e.url;
     tab.blocked = 0;
     tab.pane?.classList.toggle('internal', isInternal(e.url));
@@ -197,6 +206,7 @@ function wire(tab, wv) {
     const icon = (e.favicons || []).find((f) => /^(https?:|data:image\/)/.test(f));
     if (!icon || isInternal(tab.url)) return;
     tab.favicon = icon;
+    tab.faviconOf = hostOf(tab.url);
     record('update', { url: tab.url, favicon: icon });
     update();
     saveSession();
@@ -427,7 +437,7 @@ export function closeTab(id, { force = false, moved = false } = {}) {
   if (i < 0) return;
   const tab = T.list[i];
   if (tab.pinned && !force && T.list.length > 1 && id !== T.activeId) return;
-  const kept = !moved && !isNewTab(tab.url) && { id: `c${Date.now().toString(36)}${stashBase}${++seq}`, url: tab.url, title: tab.title, favicon: tab.favicon, index: i, pinned: tab.pinned, incognito: tab.incognito, history: null };
+  const kept = !moved && !isNewTab(tab.url) && { id: `c${Date.now().toString(36)}${stashBase}${++seq}`, key: tab.key, url: tab.url, title: tab.title, favicon: tab.favicon, index: i, pinned: tab.pinned, incognito: tab.incognito, history: null };
   if (kept) {
     T.closed.push(kept);
     T.closed.splice(0, Math.max(0, T.closed.length - 25));
@@ -483,7 +493,7 @@ export function reopenClosed() {
   const c = T.closed.pop();
   if (!c) return null;
   if (!c.incognito) api.invoke('closed:remove', c.id).catch(() => {});
-  return createTab({ url: c.url, title: c.title, favicon: c.favicon, index: Math.min(c.index, T.list.length), pinned: c.pinned, incognito: c.incognito, history: c.history });
+  return createTab({ url: c.url, title: c.title, favicon: c.favicon, index: Math.min(c.index, T.list.length), pinned: c.pinned, incognito: c.incognito, history: c.history, key: c.key });
 }
 
 // ---------------------------------------------------------------- tab ops
@@ -632,7 +642,7 @@ export const saveSession = debounce(() => {
   if (S.private) return;
   const kept = T.list.filter((t) => !t.incognito); // (incognito tabs are never restored)
   // (an open tab's back/forward list is read from its page, a sleeping one sends the one it keeps)
-  const tabs = kept.map((t) => ({ url: t.url, title: t.title, favicon: t.favicon, pinned: t.pinned, wcId: t.ready ? t.wcId : null, history: t.ready ? null : t.history }));
+  const tabs = kept.map((t) => ({ url: t.url, title: t.title, favicon: t.favicon, pinned: t.pinned, key: t.key, wcId: t.ready ? t.wcId : null, history: t.ready ? null : t.history }));
   if (tabs.length) api.invoke('session:update', tabs, Math.max(0, kept.indexOf(active())));
 }, 600);
 
@@ -952,12 +962,18 @@ async function giveAll(targetId, x, y) {
 }
 api.on('win:mergeInto', ({ targetId, x, y }) => giveAll(targetId, x, y));
 
+// (Lịch sử → Theo tab: one of this window's tabs, shown)
+api.on('tab:focusKey', (key) => {
+  const tab = T.list.find((x) => x.key === key);
+  if (tab) activate(tab.id);
+});
+
 // tabs from another window, placed where they were dropped (else last); the first one shown
 api.on('tabs:adopt', ({ tabs, x, y }) => {
   let at = indexAt(x, y);
   let first = null;
   for (const t of tabs || []) {
-    const tab = createTab({ url: t.url, title: t.title, favicon: t.favicon, pinned: !!t.pinned, history: t.history || null, index: at++, background: true, sleeping: !!first });
+    const tab = createTab({ url: t.url, title: t.title, favicon: t.favicon, pinned: !!t.pinned, history: t.history || null, key: t.key, index: at++, background: true, sleeping: !!first });
     first ||= tab;
   }
   if (first) activate(first.id);

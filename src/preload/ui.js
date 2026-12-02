@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const EVENTS = new Set([
   'settings:changed', 'shortcuts:changed', 'bookmarks:changed', 'history:changed',
-  'downloads:update', 'downloads:done', 'downloads:changed', 'downloads:threat', 'scan:open',
+  'downloads:update', 'downloads:done', 'downloads:changed', 'downloads:threat', 'scan:open', 'tab:focusKey',
   'tab:open', 'command', 'perm:request', 'adblock:count', 'win:state', 'win:placement', 'share:request', 'share:tab', 'closed:cleared', 'audio:other', 'media:found', 'grab:tool', 'manga:hint', 'tabs:adopt', 'win:mergeInto', 'adblock:engine', 'vpn:routed', 'vpn:changed', 'cursor:changed', 'extensions:changed', 'crx:activate', 'crx:close', 'ext:popup-size',
   'nikke:changed', 'azur:changed', 'sekai:changed', 'apps:changed', 'update:state',
 ]);

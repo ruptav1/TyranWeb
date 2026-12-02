@@ -247,8 +247,26 @@ function applyBackground(settings) {
   }
 }
 
+// The keys of the tabs open now in the windows that keep a history (Lịch sử → Theo tab)
+function openTabKeys() {
+  const keys = [];
+  for (const w of windows.values()) if (!w.private) for (const t of w.tabs || []) if (t.key) keys.push(t.key);
+  return keys;
+}
+// that tab shown in its window, the window brought to the front; false when no window has it
+function focusTab(key) {
+  const w = [...windows.values()].find((x) => !x.private && !x.win.isDestroyed() && (x.tabs || []).some((t) => t.key === key));
+  if (!w) return false;
+  if (w.win.isMinimized()) w.win.restore();
+  w.win.webContents.send('tab:focusKey', key);
+  w.win.focus();
+  return true;
+}
+
 module.exports = {
   windows,
+  openTabKeys,
+  focusTab,
   createWindow,
   stripAt,
   adopt,

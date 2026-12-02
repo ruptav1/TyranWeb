@@ -1228,3 +1228,44 @@ code {
   margin: -8px 4px 0;
   font-size: 0.9em;
 }
+
+/* Trang tab mới → Thời tiết: the places found for the words typed, one picked */
+.place-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 14px;
+}
+.place-list[hidden] {
+  display: none;
+}
+.place-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.place-item:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.place-item .muted {
+  font-size: 0.86em;
+}
+.place-none {
+  padding: 4px 2px;
+}
+.place-now {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
