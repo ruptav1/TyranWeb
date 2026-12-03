@@ -1384,5 +1384,16 @@
  "Căn theo trang": "Aligner sur la page",
  "Đặt khối này về chỗ cũ": "Remettre ce bloc à sa place",
  "Vị trí ngang": "Position horizontale",
- "Vị trí dọc": "Position verticale"
+ "Vị trí dọc": "Position verticale",
+ "Tab tự mở": "Onglets ouverts tout seuls",
+ "Trang đã chặn nhảy tab": "Sites bloqués pour l'ouverture d'onglets",
+ "đã chặn {0} lần, gần nhất {1}": "bloqué {0} fois, dernière {1}",
+ "chặn từ {0}": "bloqué depuis {0}",
+ "Bỏ chặn": "Débloquer",
+ "Từ {0}": "De {0}",
+ "Không cho {0} tự mở tab nữa": "Empêcher {0} d'ouvrir des onglets tout seul",
+ "Chặn {0}": "Bloquer {0}",
+ "Chưa có tab nào tự mở": "Aucun onglet ne s'est encore ouvert tout seul",
+ "Tìm trong tab tự mở…": "Rechercher dans les onglets ouverts tout seuls…",
+ "Chặn tab tự nhảy": "Empêcher les onglets de s'ouvrir tout seuls"
 }

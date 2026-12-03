@@ -1,4 +1,4 @@
-TyranWeb 1.1.89 — trình duyệt anime (Windows 10/11, 64-bit)
+TyranWeb 1.1.90 — trình duyệt anime (Windows 10/11, 64-bit)
 ==========================================================
 
 CÁCH CHẠY
@@ -108,6 +108,13 @@ GHI CHÚ
   một dòng kèm số lần truy cập; bấm vào để xem và tìm trong các trang của nó), sắp xếp truy cập nhiều
   nhất / ít nhất, gần đây nhất, A → Z, Z → A, mở nhiều nhất. Đang tìm hoặc lọc thì nút xoá thành
   "Xóa N mục có “…”": xoá hết những mục khớp từ khoá (bấm hai lần).
+- Chặn tab tự nhảy (Cài đặt → Quyền riêng tư, mặc định bật): trang tự mở tab mới (quảng cáo bật tab
+  khi bấm bất kỳ chỗ nào, trang chống chặn quảng cáo...) thì tab đó không mở và bạn vẫn ở trang cũ.
+  Nó được giữ lại, chưa tải gì, trong Lịch sử → Tab tự mở; tab này tự hiện ngầm bên cạnh trang (một
+  tab cho mỗi cửa sổ). Bấm một mục để mở trang đó; "Chặn …" để trang đó không bao giờ tự mở tab nữa
+  (danh sách trang đã chặn, kèm số lần đã chặn, ở đầu Lịch sử → Tab tự mở; bỏ chặn ở đó). Vẫn mở
+  bình thường: link bạn bấm (cả link mở tab mới, chuột giữa, Ctrl+bấm), trang cùng web, cửa sổ đăng
+  nhập / thanh toán bật lên ngay sau khi bạn bấm. Tab tự mở của tab ẩn danh chỉ giữ trong bộ nhớ.
 - Lịch sử → Trang web → Theo tab: mỗi tab một dòng (trang mới nhất, số trang, các trang web, từ
   giờ nào tới giờ nào; tab còn đang mở có nhãn "Đang mở" và nút chuyển tới nó). Bấm vào để xem các
   trang tab đó đã mở theo đúng thứ tự, đánh số, tìm trong tab đó. Tab giữ nguyên lịch sử của nó khi

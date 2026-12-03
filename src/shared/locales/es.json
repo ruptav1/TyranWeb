@@ -1384,5 +1384,16 @@
  "Căn theo trang": "Alinear con la página",
  "Đặt khối này về chỗ cũ": "Devolver este bloque a su sitio",
  "Vị trí ngang": "Posición horizontal",
- "Vị trí dọc": "Posición vertical"
+ "Vị trí dọc": "Posición vertical",
+ "Tab tự mở": "Pestañas abiertas solas",
+ "Trang đã chặn nhảy tab": "Sitios bloqueados para abrir pestañas",
+ "đã chặn {0} lần, gần nhất {1}": "bloqueado {0} veces, la última {1}",
+ "chặn từ {0}": "bloqueado desde {0}",
+ "Bỏ chặn": "Desbloquear",
+ "Từ {0}": "Desde {0}",
+ "Không cho {0} tự mở tab nữa": "No dejar que {0} abra pestañas solo",
+ "Chặn {0}": "Bloquear {0}",
+ "Chưa có tab nào tự mở": "Aún no se ha abierto ninguna pestaña sola",
+ "Tìm trong tab tự mở…": "Buscar en pestañas abiertas solas…",
+ "Chặn tab tự nhảy": "Evitar que las pestañas se abran solas"
 }

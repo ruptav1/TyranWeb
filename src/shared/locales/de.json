@@ -1384,5 +1384,16 @@
  "Căn theo trang": "An Seite ausrichten",
  "Đặt khối này về chỗ cũ": "Diesen Block zurücksetzen",
  "Vị trí ngang": "Horizontale Position",
- "Vị trí dọc": "Vertikale Position"
+ "Vị trí dọc": "Vertikale Position",
+ "Tab tự mở": "Selbst geöffnete Tabs",
+ "Trang đã chặn nhảy tab": "Seiten, die keine Tabs öffnen dürfen",
+ "đã chặn {0} lần, gần nhất {1}": "{0}-mal blockiert, zuletzt {1}",
+ "chặn từ {0}": "blockiert seit {0}",
+ "Bỏ chặn": "Nicht mehr blockieren",
+ "Từ {0}": "Von {0}",
+ "Không cho {0} tự mở tab nữa": "{0} keine Tabs mehr selbst öffnen lassen",
+ "Chặn {0}": "{0} blockieren",
+ "Chưa có tab nào tự mở": "Noch hat sich kein Tab selbst geöffnet",
+ "Tìm trong tab tự mở…": "Selbst geöffnete Tabs durchsuchen…",
+ "Chặn tab tự nhảy": "Selbst öffnende Tabs stoppen"
 }

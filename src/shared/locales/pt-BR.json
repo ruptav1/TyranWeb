@@ -1384,5 +1384,16 @@
  "Căn theo trang": "Alinhar à página",
  "Đặt khối này về chỗ cũ": "Devolver este bloco ao lugar",
  "Vị trí ngang": "Posição horizontal",
- "Vị trí dọc": "Posição vertical"
+ "Vị trí dọc": "Posição vertical",
+ "Tab tự mở": "Abas abertas sozinhas",
+ "Trang đã chặn nhảy tab": "Sites impedidos de abrir abas",
+ "đã chặn {0} lần, gần nhất {1}": "bloqueado {0} vezes, a última {1}",
+ "chặn từ {0}": "bloqueado desde {0}",
+ "Bỏ chặn": "Desbloquear",
+ "Từ {0}": "De {0}",
+ "Không cho {0} tự mở tab nữa": "Não deixar {0} abrir abas sozinho",
+ "Chặn {0}": "Bloquear {0}",
+ "Chưa có tab nào tự mở": "Nenhuma aba se abriu sozinha ainda",
+ "Tìm trong tab tự mở…": "Pesquisar abas abertas sozinhas…",
+ "Chặn tab tự nhảy": "Impedir que abas se abram sozinhas"
 }

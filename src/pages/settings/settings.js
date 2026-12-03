@@ -2179,6 +2179,8 @@ function privacy() {
     section_(
       row(t('Chặn quảng cáo & trình theo dõi'), '', sw('privacy.adblock')),
       adblockEngine(),
+      // (tabs pages open by themselves kept in Lịch sử → Tab tự mở: main/popupguard.js)
+      row(t('Chặn tab tự nhảy'), '', sw('privacy.popupGuard')),
       row(t('Gửi tín hiệu “Không theo dõi”'), '', sw('privacy.doNotTrack')),
       row(t('Chặn cookie bên thứ ba'), '', sw('privacy.blockThirdPartyCookies')),
       row(t('Chỉ dùng HTTPS'), '', sw('privacy.httpsOnly')),

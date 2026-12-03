@@ -205,6 +205,21 @@ function register({ onSettings } = {}) {
   handle('history:domains', (e, f) => data.history.domains(f));
   // ...per tab (Theo tab), the tabs open now among them, and one of those shown
   handle('history:tabs', (e, f) => data.history.tabs(f));
+  // ...Tab tự mở: the tabs pages opened by themselves (kept, not loaded) and the sites blocked from
+  // opening any (main/popupguard.js)
+  const popups = require('./popupguard');
+  popups.onChange = (() => {
+    let t = null;
+    return () => {
+      clearTimeout(t);
+      t = setTimeout(() => broadcast('popups:changed'), 150);
+    };
+  })();
+  handle('popups:list', (e) => popups.listFor(e.sender));
+  handle('popups:remove', (e, id) => popups.remove(e.sender, String(id || '')));
+  handle('popups:clear', (e, since) => popups.clear(e.sender, Number(since) || 0));
+  handle('popups:block', (e, site) => popups.block(String(site || '')));
+  handle('popups:unblock', (e, site) => popups.unblock(String(site || '')));
   handle('tabs:openKeys', () => windows.openTabKeys());
   handle('tabs:focusKey', (e, key) => windows.focusTab(String(key || '')));
   handle('history:removeWhere', (e, f) => {

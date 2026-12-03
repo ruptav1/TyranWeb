@@ -2,9 +2,12 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.89/TyranWeb-1.1.89-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.90/TyranWeb-1.1.90-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.90:
+- **Stop tabs opening by themselves** (Settings → Privacy, on by default): when a page opens a tab on its own (ads that pop up a tab on any click, anti-adblock pages), you stay where you are. The tab is kept, not loaded, in **History → Self-opened tabs**, which appears quietly next to the page; press an entry to open it, or block that site from ever opening tabs again (the blocked sites, with how many times each was stopped, are listed there too). Links you press, pages of the same site and sign-in / payment pop-ups right after your press open as ever.
 
 New in 1.1.89:
 - **History → By tab**: every tab's pages in the order it opened them, the tabs still open marked (switch to one from there), search or delete one tab's pages. A tab keeps its history while asleep, moved to another window, closed and reopened, or after a restart.

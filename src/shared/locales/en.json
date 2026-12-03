@@ -1384,5 +1384,16 @@
  "Căn theo trang": "Align to page",
  "Đặt khối này về chỗ cũ": "Put this block back",
  "Vị trí ngang": "Horizontal position",
- "Vị trí dọc": "Vertical position"
+ "Vị trí dọc": "Vertical position",
+ "Tab tự mở": "Self-opened tabs",
+ "Trang đã chặn nhảy tab": "Sites blocked from opening tabs",
+ "đã chặn {0} lần, gần nhất {1}": "blocked {0} times, last {1}",
+ "chặn từ {0}": "blocked since {0}",
+ "Bỏ chặn": "Unblock",
+ "Từ {0}": "From {0}",
+ "Không cho {0} tự mở tab nữa": "Don't let {0} open tabs by itself",
+ "Chặn {0}": "Block {0}",
+ "Chưa có tab nào tự mở": "No tab has opened by itself yet",
+ "Tìm trong tab tự mở…": "Search self-opened tabs…",
+ "Chặn tab tự nhảy": "Stop tabs opening by themselves"
 }

@@ -63,7 +63,13 @@ function openInTab(guest, url, background) {
 }
 
 function setupGuest(contents) {
+  const popupGuard = require('./popupguard');
+  contents.once('destroyed', () => popupGuard.forget(contents.id));
   contents.setWindowOpenHandler(({ url, disposition, features }) => {
+    // (Chặn tab tự nhảy: a page opening one by itself keeps it out of sight - main/popupguard.js)
+    const verdict = popupGuard.judge(contents, { url, features });
+    if (verdict === 'catch') popupGuard.keep(contents, url);
+    if (verdict !== 'allow') return { action: 'deny' };
     const isPopup = disposition === 'new-window' && !!features;
     if (isPopup || url === 'about:blank') {
       return {

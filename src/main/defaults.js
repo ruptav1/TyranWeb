@@ -154,6 +154,7 @@ const SETTINGS = {
     adblock: true,
     adblockEngine: 'ghostery', // 'ghostery' | 'brave' (Brave's lists) | 'brave-full' (Brave's engine, built here: main/brave-build.js)
     adblockOff: [], // the sites (their domains) blocking is off for: the shield in the address bar
+    popupGuard: true, // Chặn tab tự nhảy: tabs pages open by themselves kept in Lịch sử → Tab tự mở (main/popupguard.js)
     doNotTrack: true,
     blockThirdPartyCookies: false, // (main/privacy.js)
     httpsOnly: false,

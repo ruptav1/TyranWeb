@@ -335,6 +335,8 @@ function setupSession(ses, isPrivate) {
   step(ses, 'onBeforeRequest', 'region', require('./searchregion').step); // (Kết quả tìm kiếm ở)
   privacy.apply(ses, data.settings.data.privacy);
   require('./fingerprint').setup(ses); // (Brave's protections in the pages, WebRTC)
+  // (the user's presses in the pages: Chặn tab tự nhảy, main/popupguard.js)
+  ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, '..', 'preload', 'popups.js') });
   adblock.attach(ses);
   try {
     const langs = ses.availableSpellCheckerLanguages || [];

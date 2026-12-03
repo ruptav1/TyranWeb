@@ -962,6 +962,16 @@ async function giveAll(targetId, x, y) {
 }
 api.on('win:mergeInto', ({ targetId, x, y }) => giveAll(targetId, x, y));
 
+// (Chặn tab tự nhảy: a page opened a tab by itself, kept in Lịch sử → Tab tự mở; that page put
+// next to it in the background, unless the window has it already - main/popupguard.js)
+export const POPUPS_URL = 'tyran://history/#popups';
+api.on('popups:caught', ({ openerWcId }) => {
+  const opener = byWc(openerWcId);
+  const incognito = !!opener?.incognito;
+  if (T.list.some((x) => x.url.startsWith(POPUPS_URL) && !!x.incognito === incognito)) return;
+  createTab({ url: POPUPS_URL, background: true, index: opener ? indexOf(opener.id) + 1 : undefined, incognito });
+});
+
 // (Lịch sử → Theo tab: one of this window's tabs, shown)
 api.on('tab:focusKey', (key) => {
   const tab = T.list.find((x) => x.key === key);

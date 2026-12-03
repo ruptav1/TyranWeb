@@ -13,10 +13,10 @@ let gen = 0; // (each new listing: answers for an older one are dropped)
 // what is listed: the pages visited, the tab groups (windows closed, each with its tabs), the files
 // scanned (Đã quét), or the pages incognito tabs visited (Ẩn danh, kept encrypted when switched on
 // in Settings → Ẩn danh: main/privhistory.js; asks for the PIN when one is set)
-const MODES = ['pages', 'groups', 'scans', 'private'];
+const MODES = ['pages', 'groups', 'scans', 'popups', 'private'];
 let mode = MODES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'pages';
-const PLACEHOLDER = { pages: () => t('Tìm trong lịch sử…'), groups: () => t('Tìm trong nhóm tab…'), scans: () => t('Tìm trong tệp đã quét…'), private: () => t('Tìm trong lịch sử ẩn danh…') };
-const CLEAR = { groups: 'winhistory:clear', scans: 'scanhistory:clear' };
+const PLACEHOLDER = { pages: () => t('Tìm trong lịch sử…'), groups: () => t('Tìm trong nhóm tab…'), scans: () => t('Tìm trong tệp đã quét…'), popups: () => t('Tìm trong tab tự mở…'), private: () => t('Tìm trong lịch sử ẩn danh…') };
+const CLEAR = { groups: 'winhistory:clear', scans: 'scanhistory:clear', popups: 'popups:clear' };
 const isPages = () => mode === 'pages' || mode === 'private';
 
 // Trang web and Ẩn danh: the words typed (with or without marks, "site:" a site), a time span, by
@@ -160,6 +160,7 @@ function empty(words) {
 
 async function load(reset) {
   if (mode === 'groups') return reset && loadGroups();
+  if (mode === 'popups') return reset && loadPopups();
   if (mode === 'scans') return reset && loadScans();
   if (reset) {
     gen++;
@@ -614,7 +615,64 @@ async function loadScans() {
   $('#more').textContent = '';
 }
 
+// ---- Tab tự mở: the tabs pages opened by themselves (Chặn tab tự nhảy, main/popupguard.js), kept
+// unloaded until one is pressed (then it opens, and leaves the list); a site's openings blocked from
+// here; the sites blocked, each with how many it tried since, unblocked from here
+const pageOf = (url) => {
+  try {
+    const u = new URL(url);
+    return (u.hostname.replace(/^www\./, '') + u.pathname + u.search).replace(/\/$/, '');
+  } catch {
+    return url;
+  }
+};
+async function loadPopups() {
+  const r = await api.invoke('popups:list').catch(() => null);
+  if (mode !== 'popups') return;
+  const items = r?.items || [];
+  const blocked = r?.blocked || [];
+  const q = text.toLowerCase();
+  document.title = items.length ? `${t('Tab tự mở')} (${items.length})` : t('Tab tự mở');
+  list.innerHTML = '';
+  lastDay = '';
+  if (blocked.length && !q) {
+    list.append(h('div', { class: 'list-group', text: t('Trang đã chặn nhảy tab') }));
+    for (const b of blocked) {
+      const row = h('div', { class: 'list-item pop-blocked', title: b.site });
+      row.innerHTML = `${faviconHtml('', b.site, 'https://' + b.site)}<span class="li-text"><span class="li-title">${esc(b.site)}</span><span class="li-sub">${esc(b.n ? t('đã chặn {0} lần, gần nhất {1}', b.n.toLocaleString(LOCALE), whenText(b.last)) : t('chặn từ {0}', whenText(b.at)))}</span></span>
+        <span class="li-actions"><button class="btn small" data-act="unblock">${esc(t('Bỏ chặn'))}</button></span>`;
+      row.addEventListener('click', (e) => e.target.closest('[data-act="unblock"]') && api.invoke('popups:unblock', b.site));
+      list.append(row);
+    }
+  }
+  const shown = q ? items.filter((x) => `${x.url} ${x.from}`.toLowerCase().includes(q)) : items;
+  for (const x of shown) {
+    const day = dayLabel(x.at);
+    if (day !== lastDay) {
+      lastDay = day;
+      list.append(h('div', { class: 'list-group', text: day }));
+    }
+    const site = x.site || hostOf(x.from);
+    const isBlocked = blocked.some((b) => b.site === site);
+    const row = h('div', { class: 'list-item pop-row', title: x.url });
+    row.innerHTML = `<span class="time">${clock(x.at)}</span>${faviconHtml('', hostOf(x.url), x.url)}
+      <span class="li-text"><span class="li-title">${esc(pageOf(x.url))}</span><span class="li-sub">${esc(t('Từ {0}', site))}</span></span>
+      <span class="li-actions">${isBlocked ? '' : `<button class="btn small ghost" data-act="block" title="${esc(t('Không cho {0} tự mở tab nữa', site))}">${icon('shield', 14)}<span>${esc(t('Chặn {0}', site))}</span></button>`}<button class="icon-btn" data-act="del" title="${esc(t('Xóa'))}">${icon('trash', 15)}</button></span>`;
+    row.addEventListener('click', async (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'block') return api.invoke('popups:block', site);
+      await api.invoke('popups:remove', x.id);
+      if (act !== 'del') openUrl(x.url, true);
+    });
+    list.append(row);
+  }
+  if (!items.length && !blocked.length) empty(t('Chưa có tab nào tự mở'));
+  else if (!shown.length && q) empty(t('Không tìm thấy gì'));
+  $('#more').textContent = '';
+}
+
 function showMode() {
+  document.title = mode === 'popups' ? t('Tab tự mở') : t('Lịch sử');
   document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
   $('#q').placeholder = PLACEHOLDER[mode]();
   main.classList.remove('locked');
@@ -643,6 +701,7 @@ document.querySelectorAll('#mode button').forEach((b) =>
 );
 api.on('winhistory:changed', () => mode === 'groups' && loadGroups());
 api.on('scanhistory:changed', debounce(() => mode === 'scans' && loadScans(), 200));
+api.on('popups:changed', debounce(() => mode === 'popups' && loadPopups(), 150));
 api.on('privhistory:changed', debounce(() => mode === 'private' && !main.classList.contains('locked') && Date.now() > quietUntil && load(true), 400));
 api.on('privhistory:locked', () => mode === 'private' && load(true));
 $('#q').addEventListener('input', debounce(() => {
