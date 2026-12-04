@@ -1,6 +1,7 @@
 'use strict';
 // Settings → Giới thiệu → Sao lưu / Khôi phục: TyranWeb's own data in one .zip: settings, bookmarks,
-// history, notes, the downloads list, the open tabs, its cursors; with "Kèm ảnh, video, nhạc đã
+// history, notes, the downloads list, the open tabs (those three of the profile in use, as they
+// read: the zip is not sealed), its cursors; with "Kèm ảnh, video, nhạc đã
 // thêm" also the wallpapers, videos and music added by hand and the imported web wallpapers. Not in
 // it: sign-ins and site data (the browser profile), downloaded game characters (downloaded again on
 // request) and lobby previews (taken again). Restoring puts the backup's in place of the current
@@ -14,7 +15,10 @@ const data = require('./data');
 const { USER_WALLPAPERS, LIVE_WALLPAPERS } = require('./protocol');
 const { t } = require('./i18n');
 
-const CORE = ['settings.json', 'bookmarks.json', 'history.json', 'notes.json', 'downloads.json', 'session.json'];
+const CORE = ['settings.json', 'notes.json', 'downloads.json'];
+// the profile in use's own (sealed on disk with its key: main/store.js): written into the backup as
+// they read, so it can be restored on another computer, and sealed again once restored
+const OWN = { 'bookmarks.json': () => data.bookmarkStore, 'history.json': () => data.historyStore, 'session.json': () => data.sessionStore };
 const MANIFEST = 'tyranweb-backup.json';
 const TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
 
@@ -53,6 +57,7 @@ async function make(win, media, file) {
     const wallpapers = path.basename(USER_WALLPAPERS);
     fs.writeFileSync(path.join(stage, MANIFEST), JSON.stringify({ app: 'TyranWeb', version: app.getVersion(), created: new Date().toISOString(), media: !!media, wallpapers }, null, 1));
     for (const f of CORE) if (fs.existsSync(path.join(data.dir, f))) fs.copyFileSync(path.join(data.dir, f), path.join(stage, f));
+    for (const [f, st] of Object.entries(OWN)) fs.writeFileSync(path.join(stage, f), JSON.stringify(st().data));
     if (fs.existsSync(path.join(data.dir, 'cursors'))) fs.cpSync(path.join(data.dir, 'cursors'), path.join(stage, 'cursors'), { recursive: true });
     // (tar takes its options before the first file only)
     // (not the pictures kept of game lobbies and characters, nor the downloaded characters in live/: only
@@ -89,6 +94,14 @@ async function restore(win, file) {
     if (m?.app !== 'TyranWeb') throw new Error(t('Đây không phải bản sao lưu của TyranWeb'));
     data.flushAll();
     for (const f of CORE) if (fs.existsSync(path.join(stage, f))) fs.copyFileSync(path.join(stage, f), path.join(data.dir, f));
+    // (into the profile in use, in place of its sealed ones: sealed again when TyranWeb starts)
+    const own = data.profileDir(data.activeProfile);
+    for (const f of Object.keys(OWN)) {
+      if (!fs.existsSync(path.join(stage, f))) continue;
+      fs.mkdirSync(own, { recursive: true });
+      fs.copyFileSync(path.join(stage, f), path.join(own, f));
+      fs.rmSync(path.join(own, f + '.bak'), { force: true });
+    }
     if (fs.existsSync(path.join(stage, 'cursors'))) fs.cpSync(path.join(stage, 'cursors'), path.join(data.dir, 'cursors'), { recursive: true });
     const wallpapers = path.join(stage, path.basename(String(m.wallpapers || 'wallpapers')));
     if (m.media && fs.existsSync(wallpapers)) fs.cpSync(wallpapers, USER_WALLPAPERS, { recursive: true });

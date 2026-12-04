@@ -2,9 +2,13 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.90/TyranWeb-1.1.90-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.91/TyranWeb-1.1.91-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.91:
+- **Profiles** (Settings → Hồ sơ), like Chrome's or LibreWolf's: each profile has its own sign-ins, cookies, site data, history, bookmarks, open tabs and tab groups; settings, wallpapers, extensions, downloads and notes are shared. Create, rename, delete, give a picture; TyranWeb opens in the profile used last and restarts into another when you pick it. Each profile's history, bookmarks and tabs are encrypted (AES-256-GCM with the profile's own key, wrapped with your Windows account); cookies are encrypted by Chromium. No password needed.
+- **Bring data over from another browser** (Settings → Hồ sơ): TyranWeb finds the browsers on your PC (Chrome, Edge, Brave, Cốc Cốc, Vivaldi, Opera, Yandex, Firefox, LibreWolf, Waterfox, Floorp, Zen…) and, with one button, copies bookmarks, history and sign-ins it can read into a new profile named after that browser. Logins locked by a recent Chrome/Edge/Brave/Cốc Cốc (App-Bound) can't be copied — the app says so and you sign in to those again.
 
 New in 1.1.90:
 - **Stop tabs opening by themselves** (Settings → Privacy, on by default): when a page opens a tab on its own (ads that pop up a tab on any click, anti-adblock pages), you stay where you are. The tab is kept, not loaded, in **History → Self-opened tabs**, which appears quietly next to the page; press an entry to open it, or block that site from ever opening tabs again (the blocked sites, with how many times each was stopped, are listed there too). Links you press, pages of the same site and sign-in / payment pop-ups right after your press open as ever.

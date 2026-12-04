@@ -8,6 +8,11 @@ Below is everything TyranWeb connects to without you opening a page, what it sen
 and a normal web request, unless said otherwise) and how to turn it off. Setting names are those of
 the English interface.
 
+Each profile's history, bookmarks, open tabs and window groups are stored encrypted (AES-256-GCM,
+with a random key of that profile's own, itself wrapped with your Windows account's keys); cookies
+are encrypted by Chromium. Bringing data over from another browser (Settings → Profiles) only reads
+that browser's files on your computer; nothing is sent anywhere.
+
 ## On by default
 
 | What | Where it connects | Turn it off |

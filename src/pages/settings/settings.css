@@ -1269,3 +1269,84 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Hồ sơ: the profiles (a picture or a letter each; the one in use marked), the browsers to bring
+   data over from */
+.pf-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: cover;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px var(--surface), 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.pf-pick {
+  cursor: pointer;
+}
+.pf-pick:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 2px var(--accent), 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.pf-row,
+.pf-src {
+  gap: 14px;
+}
+.pf-row.on {
+  background: var(--accent-soft);
+}
+.pf-row .row-text,
+.pf-src .row-text {
+  flex: 1;
+  min-width: 0;
+}
+.pf-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-row .row-ctl {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pf-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+}
+.pf-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.pf-check.off {
+  opacity: 0.5;
+  cursor: default;
+}
+.pf-check input {
+  accent-color: var(--accent);
+}
+.pf-state {
+  display: block;
+  margin-top: 4px;
+}
+.pf-state:empty {
+  display: none;
+}
+/* v20 app-bound cookies: too new a lock to copy, said plainly */
+.pf-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 5px;
+  color: #b7860b;
+  font-size: 0.88em;
+  line-height: 1.35;
+}
+.pf-warn svg {
+  flex: none;
+  margin-top: 1px;
+}

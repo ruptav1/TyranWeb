@@ -260,6 +260,7 @@ const SECTIONS = [
   ['newtab', t('Trang tab mới'), 'sparkles', newtab],
   ['general', t('Chung'), 'sliders', general],
   ['privacy', t('Quyền riêng tư'), 'shield', privacy],
+  ['profiles', t('Hồ sơ'), 'user', profilesSection],
   ['incognito', t('Ẩn danh'), 'incognito', incognitoSection],
   ['extensions', t('Tiện ích'), 'puzzle', extensionsSection],
   ['shortcuts', t('Phím tắt'), 'keyboard', shortcutsSection],
@@ -1981,6 +1982,113 @@ function newtab() {
       row(t('Thể loại'), '', select('newtab.animeGenre', [['Slice of Life', 'Slice of Life'], ['Romance', 'Romance'], ['Comedy', 'Comedy'], ['Drama', 'Drama'], ['Action', 'Action'], ['Mecha', 'Mecha'], ['Sci-Fi', 'Sci-Fi'], ['Fantasy', 'Fantasy'], ['Mystery', 'Mystery'], ['Music', 'Music'], ['all', t('Tất cả')]]))
     ),
   ];
+}
+
+// ---------------------------------------------------------------- Hồ sơ
+// The profiles (main/profiles.js): each its own sign-ins, site data, history, bookmarks and tabs,
+// sealed on disk; used one at a time (TyranWeb starts again in the one picked). Chuyển dữ liệu: the
+// browsers found on this computer (main/browserimport.js), each profile of theirs brought into a new
+// profile named after the browser.
+const BROWSER_COLOR = { chrome: '#4285f4', edge: '#0f7bd8', brave: '#fb542b', coccoc: '#1ca34d', vivaldi: '#ef3939', opera: '#ff1b2d', operagx: '#fa1e4e', yandex: '#fc3f1d', thorium: '#4b9be8', chromium: '#5d8cf0', firefox: '#ff7139', librewolf: '#00acff', waterfox: '#00a6d6', floorp: '#2c78f5', zen: '#f76f53' };
+const hue = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+function avatarOf(name, { avatar, source, id } = {}, size = 40) {
+  if (avatar) return h('img', { class: 'pf-avatar', src: avatar, alt: '', style: { width: `${size}px`, height: `${size}px` } });
+  const bg = BROWSER_COLOR[source] || `hsl(${hue(id || name)} 62% 58%)`;
+  return h('span', { class: 'pf-avatar letter', text: (String(name).trim()[0] || '?').toUpperCase(), style: { width: `${size}px`, height: `${size}px`, background: bg, fontSize: `${Math.round(size * 0.44)}px` } });
+}
+const fmtN = (n) => Number(n || 0).toLocaleString(LOCALE);
+
+function profilesSection() {
+  const list = h('div', { class: 'section pf-list' });
+  const make = h('input', { class: 'input', placeholder: t('Tên hồ sơ mới'), maxlength: 40, style: { width: '220px' } });
+  const draw = async () => {
+    const r = await api.invoke('profiles:list').catch(() => null);
+    if (!r) return;
+    list.innerHTML = '';
+    for (const p of r.list) {
+      const active = p.id === r.active;
+      const name = h('b', { class: 'pf-name', text: p.name });
+      const pic = avatarOf(p.name, p, 44);
+      pic.title = t('Đổi ảnh đại diện');
+      pic.classList.add('pf-pick');
+      pic.addEventListener('click', () => api.invoke('profiles:avatar', p.id).catch((e) => toast(errText(e))));
+      const sub = h('span', { class: 'muted', text: [active ? t('Đang dùng') : '', p.created ? t('Tạo {0}', new Date(p.created).toLocaleDateString(LOCALE)) : ''].filter(Boolean).join(' · ') });
+      const acts = h('div', { class: 'row-ctl' });
+      if (!active) acts.append(button(t('Dùng hồ sơ này'), () => api.invoke('profiles:use', p.id), { cls: 'small primary' }));
+      acts.append(
+        button(t('Đổi tên'), () => {
+          const input = h('input', { class: 'input', value: p.name, maxlength: 40, style: { width: '180px' } });
+          const done = async (ok) => {
+            if (ok && input.value.trim() && input.value.trim() !== p.name) await api.invoke('profiles:rename', p.id, input.value.trim());
+            draw();
+          };
+          input.addEventListener('keydown', (e) => (e.key === 'Enter' ? done(true) : e.key === 'Escape' && done(false)));
+          input.addEventListener('blur', () => done(true));
+          name.replaceWith(input);
+          input.focus();
+          input.select();
+        }, { cls: 'small ghost' })
+      );
+      if (p.avatar) acts.append(button(t('Bỏ ảnh'), () => api.invoke('profiles:avatarClear', p.id), { cls: 'small ghost' }));
+      if (!active && p.id !== 'default') acts.append(confirmButton(t('Xóa'), t('Xóa cả dữ liệu?'), () => api.invoke('profiles:remove', p.id)));
+      list.append(h('div', { class: `row pf-row${active ? ' on' : ''}` }, pic, h('div', { class: 'row-text' }, name, sub), acts));
+    }
+    list.append(row(t('Tạo hồ sơ mới'), '', make, button(t('Tạo'), create, { ic: 'plus', cls: 'small' })));
+  };
+  const create = async () => {
+    const n = make.value.trim();
+    if (!n) return make.focus();
+    await api.invoke('profiles:create', n).catch((e) => toast(errText(e)));
+    make.value = '';
+    draw();
+  };
+  make.addEventListener('keydown', (e) => e.key === 'Enter' && create());
+  api.on('profiles:changed', () => list.isConnected && !list.contains(document.activeElement) && draw());
+  draw();
+  return [...head(t('Hồ sơ')), list, stitle(t('Chuyển dữ liệu từ trình duyệt khác')), importSection()];
+}
+
+function importSection() {
+  const box = h('div', { class: 'section pf-import' }, h('div', { class: 'row' }, h('span', { class: 'muted', text: t('Đang tìm trình duyệt…') })));
+  api.invoke('import:detect').then(
+    (found) => {
+      box.innerHTML = '';
+      if (!found?.length) return box.append(h('div', { class: 'row' }, h('span', { class: 'muted', text: t('Không tìm thấy trình duyệt nào khác') })));
+      for (const b of found) for (const p of b.profiles) box.append(importRow(b, p));
+    },
+    () => (box.innerHTML = '')
+  );
+  return box;
+}
+
+// One button copies everything this browser's profile has (bookmarks, history, and cookies where
+// they can be read); the line under the name says what there is. Cookies that the browser keeps
+// locked to itself (App-Bound) cannot be copied by any button without acting like data-stealing
+// malware, so they are left — the user signs in to those sites again.
+function importRow(b, p) {
+  const title = b.profiles.length > 1 ? `${b.name} · ${p.name}` : b.name;
+  const has = [p.bookmarks && t('{0} dấu trang', fmtN(p.bookmarks)), p.history && t('{0} lịch sử', fmtN(p.history)), p.cookies && t('{0} đăng nhập', fmtN(p.cookies))].filter(Boolean).join(' · ');
+  const sub = h('div', { class: 'muted small', text: has || t('Không có gì để chuyển') });
+  // (v20 app-bound cookies: too new a lock to copy, said plainly; stays shown before and after)
+  const warn = p.cookiesLocked
+    ? h('div', { class: 'pf-warn', html: `${icon('warn', 14)}<span>${esc(t('Không chép được {0} đăng nhập của trang web: {1} bản này khoá cookie bằng App-Bound Encryption quá mới, chỉ chính {1} mở được. Các trang đó phải đăng nhập lại.', fmtN(p.cookiesLocked), b.name))}</span>` })
+    : null;
+  const state = h('span', { class: 'muted pf-state' });
+  if (p.busy) state.textContent = t('{0} đang mở: đóng nó rồi thử lại', b.name);
+  const go = button(t('Copy sang TyranWeb'), async () => {
+    go.disabled = true;
+    state.textContent = t('Đang chuyển…');
+    try {
+      const r = await api.invoke('import:run', b.key, p.id, { bookmarks: true, history: true, cookies: true });
+      state.textContent = t('Đã tạo hồ sơ “{0}”: {1} dấu trang, {2} trang lịch sử, {3} cookie', r.profile.name, fmtN(r.bookmarks), fmtN(r.history), fmtN(r.cookies));
+      state.append(' ', button(t('Dùng hồ sơ này'), () => api.invoke('profiles:use', r.profile.id), { cls: 'small primary' }));
+    } catch (e) {
+      state.textContent = errText(e);
+    }
+    go.disabled = false;
+  }, { ic: 'copy', cls: 'small primary' });
+  go.disabled = !has;
+  return h('div', { class: 'row pf-src' }, avatarOf(b.name, { source: b.key }, 36), h('div', { class: 'row-text' }, h('b', { text: title }), sub, warn, state), h('div', { class: 'row-ctl' }, go));
 }
 
 // Thời tiết's place: looked up by name (main/weather.js), one of those found picked

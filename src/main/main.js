@@ -250,6 +250,8 @@ app.on('second-instance', (event, argv) => {
 
 app.whenReady().then(async () => {
   mark('ready');
+  data.unseal(); // (the profile's sealed history, bookmarks and tabs read: main/store.js)
+  require('./profiles').startup(); // (profiles deleted last time: their site data gone now)
   Menu.setApplicationMenu(null);
   rebuildShortcuts();
   applyPageScheme(data.settings.data);

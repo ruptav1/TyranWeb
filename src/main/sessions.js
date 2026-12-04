@@ -9,7 +9,7 @@ const adblock = require('./adblock');
 const privacy = require('./privacy');
 const { step } = require('./webrequest');
 
-const PARTITION = 'persist:tyran';
+const PARTITION = data.PARTITION; // (the profile in use: main/profiles.js)
 const PRIVATE_PARTITION = 'tyran-private';
 // Live (web page) wallpapers run in their own session: no tyran://, no permissions, no downloads.
 const WALLPAPER_PARTITION = 'persist:tyran-wallpaper';

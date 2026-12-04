@@ -60,14 +60,71 @@ if (settings.data.general.scanTab === 'all') settings.data.general.scanTab = 'ri
 // (Cloudflare WARP gave way to Tor, main/vpn.js: off until asked for, as Tor is fetched then)
 delete settings.data.privacy.warp;
 if (settings.data.general.vtUpload === 'all') settings.data.general.vtUpload = 'risky';
-const historyStore = new JsonStore(path.join(dir, 'history.json'), { visits: [] }, { delay: 1500 });
-const bookmarkStore = new JsonStore(path.join(dir, 'bookmarks.json'), BOOKMARKS);
+// ---- Hồ sơ (profiles: main/profiles.js): which one TyranWeb runs in, chosen before anything opens.
+// Each has its own sign-ins and site data (a Chromium partition), history, bookmarks, open tabs and
+// window groups, those four sealed with Windows' keys (store.js); the first one's files are the ones
+// in the data folder, the others' in profiles/<id>/. Everything else here is shared.
+const profilesStore = new JsonStore(path.join(dir, 'profiles.json'), { active: 'default', list: [{ id: 'default', name: 'TyranWeb', avatar: '', created: 0 }] });
+// (the first profile, from a version without profiles or a first start: named TyranWeb)
+const firstProfile = profilesStore.data.list.find((p) => p.id === 'default');
+if (firstProfile && !firstProfile.name) {
+  firstProfile.name = 'TyranWeb';
+  profilesStore.save();
+}
+const PROFILE_ID = /^(default|p[0-9a-z]{6,20})$/;
+const activeProfile = (() => {
+  const want = profilesStore.data.active;
+  return PROFILE_ID.test(want) && profilesStore.data.list.some((x) => x.id === want) ? want : 'default';
+})();
+const profileDir = (id) => (id === 'default' ? dir : path.join(dir, 'profiles', id));
+const partitionOf = (id) => (id === 'default' ? 'persist:tyran' : `persist:tyran-${id}`);
+// A profile's key: 256 random bits made the first time, kept in its folder (profile.key) wrapped with
+// Windows' keys for this account (Electron's safeStorage), only once the app is ready (null before).
+// A key file that cannot be opened here (another computer or account) is kept aside and a new key
+// made: what it sealed cannot be read anyway (store.js keeps those files aside too).
+const KEY_HEAD = 'TYRANWEB-PROFILE-KEY-1';
+const profileKeys = new Map();
+function profileKey(id) {
+  if (profileKeys.has(id)) return profileKeys.get(id);
+  const { safeStorage } = require('electron');
+  if (!app.isReady() || !safeStorage.isEncryptionAvailable()) return null;
+  const f = path.join(profileDir(id), 'profile.key');
+  let key = null;
+  try {
+    const text = fs.readFileSync(f, 'utf8');
+    if (text.startsWith(KEY_HEAD)) key = Buffer.from(safeStorage.decryptString(Buffer.from(text.slice(KEY_HEAD.length).trim(), 'base64')), 'base64');
+  } catch {
+    key = null;
+  }
+  if (!key || key.length !== 32) {
+    if (fs.existsSync(f)) fs.renameSync(f, f + '.unreadable');
+    key = crypto.randomBytes(32);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, KEY_HEAD + '\n' + safeStorage.encryptString(key.toString('base64')).toString('base64'));
+  }
+  profileKeys.set(id, key);
+  return key;
+}
+// a profile's own stores (the one in use, or another one being filled: Chuyển dữ liệu)
+function profileStores(id) {
+  const d = profileDir(id);
+  const seal = () => profileKey(id);
+  return {
+    history: new JsonStore(path.join(d, 'history.json'), { visits: [] }, { delay: 1500, seal }),
+    bookmarks: new JsonStore(path.join(d, 'bookmarks.json'), BOOKMARKS, { seal }),
+    session: new JsonStore(path.join(d, 'session.json'), { windows: [] }, { delay: 800, seal }),
+    windowHistory: new JsonStore(path.join(d, 'window-history.json'), { items: [] }, { delay: 800, seal }),
+  };
+}
+const own = profileStores(activeProfile);
+const historyStore = own.history;
+const bookmarkStore = own.bookmarks;
 const downloadStore = new JsonStore(path.join(dir, 'downloads.json'), { items: [] });
-const sessionStore = new JsonStore(path.join(dir, 'session.json'), { windows: [] }, { delay: 800 });
+const sessionStore = own.session;
 const notesStore = new JsonStore(path.join(dir, 'notes.json'), { text: '', updated: 0 });
 const windowStore = new JsonStore(path.join(dir, 'window-state.json'), { bounds: null, maximized: false });
 // windows closed (and those open when TyranWeb quit), each with its tabs: Lịch sử → Nhóm tab (windows.js)
-const windowHistoryStore = new JsonStore(path.join(dir, 'window-history.json'), { items: [] }, { delay: 800 });
+const windowHistoryStore = own.windowHistory;
 // files scanned, each with Defender's and VirusTotal's verdicts: Lịch sử → Đã quét (filescan.js)
 const scanHistoryStore = new JsonStore(path.join(dir, 'scan-history.json'), { items: [] }, { delay: 800 });
 
@@ -264,8 +321,13 @@ function updateSettings(patch) {
   return settings.data;
 }
 
+// (the app is ready: the profile's key can be had; its sealed stores read, plain ones sealed)
+function unseal() {
+  for (const st of Object.values(own)) st.open();
+}
+
 function flushAll() {
-  for (const s of [settings, historyStore, bookmarkStore, downloadStore, sessionStore, notesStore, windowStore, windowHistoryStore, scanHistoryStore]) {
+  for (const s of [settings, historyStore, bookmarkStore, downloadStore, sessionStore, notesStore, windowStore, windowHistoryStore, scanHistoryStore, profilesStore]) {
     if (s.timer) s.flush();
   }
 }
@@ -288,4 +350,12 @@ module.exports = {
   windowHistoryStore,
   scanHistoryStore,
   flushAll,
+  unseal,
+  profilesStore,
+  activeProfile,
+  profileDir,
+  partitionOf,
+  profileStores,
+  PARTITION: partitionOf(activeProfile),
+  MAX_VISITS,
 };

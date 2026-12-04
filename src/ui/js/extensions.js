@@ -59,7 +59,7 @@ async function openExtension(x, anchor) {
   const p = await api.invoke('ext:pages', x.id).catch(() => null);
   if (p?.popup) {
     const wv = document.createElement('webview');
-    wv.setAttribute('partition', 'persist:tyran');
+    wv.setAttribute('partition', S.partition || 'persist:tyran');
     wv.setAttribute('src', p.popup);
     // (its links and window.open become tabs: main.js lets it open its own pages; without this the
     // webview drops them, as Authenticator's Import pages were)

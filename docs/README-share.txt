@@ -1,4 +1,4 @@
-TyranWeb 1.1.90 — trình duyệt anime (Windows 10/11, 64-bit)
+TyranWeb 1.1.91 — trình duyệt anime (Windows 10/11, 64-bit)
 ==========================================================
 
 CÁCH CHẠY
@@ -108,6 +108,26 @@ GHI CHÚ
   một dòng kèm số lần truy cập; bấm vào để xem và tìm trong các trang của nó), sắp xếp truy cập nhiều
   nhất / ít nhất, gần đây nhất, A → Z, Z → A, mở nhiều nhất. Đang tìm hoặc lọc thì nút xoá thành
   "Xóa N mục có “…”": xoá hết những mục khớp từ khoá (bấm hai lần).
+- Hồ sơ (Cài đặt → Hồ sơ), như profile của Chrome / LibreWolf: mỗi hồ sơ có đăng nhập, cookie, dữ
+  liệu trang web, lịch sử, dấu trang, tab đang mở và nhóm tab riêng; cài đặt, hình nền, tiện ích,
+  danh sách tải về và ghi chú dùng chung. Hồ sơ đầu tiên tên là TyranWeb. Tạo, đổi tên, xoá (không xoá được hồ sơ
+  đầu tiên và hồ sơ đang dùng), đặt ảnh đại diện (bấm vào ảnh tròn). Mở TyranWeb là vào hồ sơ dùng lần trước, không hỏi; đổi
+  hồ sơ trong Cài đặt → Hồ sơ, TyranWeb tự khởi động lại vào hồ sơ đó.
+  Mã hoá: lịch sử, dấu trang, tab, nhóm tab của mỗi hồ sơ được mã hoá AES-256-GCM bằng khoá ngẫu
+  nhiên 256-bit riêng của hồ sơ đó (khoá được bọc bằng khoá Windows của tài khoản này); cookie và
+  đăng nhập được Chromium mã hoá. Không cần mật khẩu. Xoá hồ sơ là xoá luôn khoá. Chép sang máy hay
+  tài khoản Windows khác thì không đọc được: muốn chuyển máy, dùng Sao lưu (bản sao lưu chứa dữ liệu
+  của hồ sơ đang dùng ở dạng đọc được, khôi phục xong lại được mã hoá). Bản này mã hoá dữ liệu cũ ngay
+  lần mở đầu tiên: đừng mở lại bản TyranWeb cũ hơn sau đó (bản cũ không đọc được và sẽ ghi đè).
+- Chuyển dữ liệu từ trình duyệt khác (Cài đặt → Hồ sơ): tự tìm các trình duyệt có trên máy (Chrome,
+  Edge, Brave, Cốc Cốc, Vivaldi, Opera, Opera GX, Yandex, Thorium, Chromium, Firefox, LibreWolf,
+  Waterfox, Floorp, Zen) cùng các profile của chúng; mỗi cái một nút "Copy sang TyranWeb" chép hết
+  dấu trang, lịch sử và đăng nhập (cookie) lấy được trong một lần bấm, tạo một hồ sơ mới mang tên
+  trình duyệt đó (dòng dưới tên cho biết có bao nhiêu). Đăng nhập: chép được từ họ
+  Firefox và các trình duyệt Chromium còn khoá cookie kiểu cũ (vd. Vivaldi, Chromium); Chrome, Edge,
+  Brave, Cốc Cốc bản mới khoá cookie bằng "App-Bound Encryption" chỉ chính chúng mở được, nên với các
+  trình duyệt đó phải đăng nhập lại (dấu trang, lịch sử vẫn chuyển được). Trình duyệt đang mở mà giữ
+  file thì phải đóng nó trước. Mọi thứ chỉ đọc trên máy, không gửi đi đâu.
 - Chặn tab tự nhảy (Cài đặt → Quyền riêng tư, mặc định bật): trang tự mở tab mới (quảng cáo bật tab
   khi bấm bất kỳ chỗ nào, trang chống chặn quảng cáo...) thì tab đó không mở và bạn vẫn ở trang cũ.
   Nó được giữ lại, chưa tải gì, trong Lịch sử → Tab tự mở; tab này tự hiện ngầm bên cạnh trang (một

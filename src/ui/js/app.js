@@ -32,6 +32,7 @@ async function boot() {
   S.settings = init.settings;
   S.shortcuts = init.shortcuts;
   S.engines = init.engines;
+  S.partition = init.partition; // (the profile in use)
   S.window = init.state;
 
   // the first start: the language before anything else (welcome.js); then the window as it is

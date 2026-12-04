@@ -5,6 +5,7 @@ export const S = {
   settings: null,
   shortcuts: null,
   engines: null,
+  partition: null, // (the profile in use: its sign-ins and site data)
   bookmarks: { folders: [], items: [] },
   downloads: new Map(),
   window: { maximized: false, fullscreen: false, focused: true },

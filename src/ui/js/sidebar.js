@@ -402,7 +402,7 @@ function showWebPanel(id) {
   let wrap = webviews.get(id);
   if (!wrap) {
     const wv = document.createElement('webview');
-    wv.setAttribute('partition', S.private ? 'tyran-private' : 'persist:tyran');
+    wv.setAttribute('partition', S.private ? 'tyran-private' : S.partition || 'persist:tyran');
     wv.setAttribute('useragent', MOBILE_UA);
     wv.setAttribute('allowpopups', '');
     wv.setAttribute('src', wp.url);
@@ -658,7 +658,7 @@ function showOstPanel() {
 function ensureOst() {
   if (!ost) {
     const wv = document.createElement('webview');
-    wv.setAttribute('partition', S.private ? 'tyran-private' : 'persist:tyran');
+    wv.setAttribute('partition', S.private ? 'tyran-private' : S.partition || 'persist:tyran');
     wv.setAttribute('allowpopups', '');
     // (out of sight most of the time: its timers at full speed, so YouTube's player gets going)
     wv.setAttribute('webpreferences', 'backgroundThrottling=no');
@@ -1056,7 +1056,7 @@ function startOwn() {
   player.started = false;
   if (player.wv) return void (player.wv.src = embedOf(mine));
   const wv = document.createElement('webview');
-  wv.setAttribute('partition', S.private ? 'tyran-private' : 'persist:tyran'); // (signed in to Spotify there: whole songs)
+  wv.setAttribute('partition', S.private ? 'tyran-private' : S.partition || 'persist:tyran'); // (signed in to Spotify there: whole songs)
   wv.setAttribute('allowpopups', '');
   wv.addEventListener('ipc-message', (e) => {
     if (e.channel === 'tyran:shortcut') emit('command', { id: e.args[0] });

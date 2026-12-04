@@ -28,7 +28,7 @@ export const indexOf = (id) => T.list.findIndex((t) => t.id === id);
 // an incognito tab (or any tab of an incognito window) browses in the private session, which keeps
 // nothing: no history, no session, no saved zoom or permissions
 function partition(tab) {
-  return tab.incognito ? 'tyran-private' : 'persist:tyran';
+  return tab.incognito ? 'tyran-private' : S.partition || 'persist:tyran';
 }
 export const hasIncognito = () => S.private || T.list.some((t) => t.incognito);
 

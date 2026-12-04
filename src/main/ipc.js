@@ -596,6 +596,23 @@ function register({ onSettings } = {}) {
   // Thời tiết (main/weather.js): places named like the words typed, the forecast of the one picked
   handle('weather:places', (e, q) => require('./weather').places(String(q || ''), require('./i18n').current().split('-')[0]));
   handle('weather:forecast', () => require('./weather').forecast());
+  // Hồ sơ (main/profiles.js) and Chuyển dữ liệu from other browsers (main/browserimport.js): only
+  // the Settings page asks
+  const profiles = require('./profiles');
+  profiles.onChange = () => broadcast('profiles:changed');
+  handle('profiles:list', (e) => (fromPage(e, 'settings'), profiles.list()));
+  handle('profiles:create', (e, name) => (fromPage(e, 'settings'), profiles.create({ name: String(name || '') })));
+  handle('profiles:rename', (e, id, name) => (fromPage(e, 'settings'), profiles.rename(String(id || ''), String(name || ''))));
+  handle('profiles:avatar', (e, id) => (fromPage(e, 'settings'), profiles.pickAvatar(BrowserWindow.fromWebContents(e.sender.hostWebContents || e.sender), String(id || ''))));
+  handle('profiles:avatarClear', (e, id) => (fromPage(e, 'settings'), profiles.clearAvatar(String(id || ''))));
+  handle('profiles:remove', (e, id) => (fromPage(e, 'settings'), profiles.remove(String(id || ''))));
+  handle('profiles:use', (e, id) => (fromPage(e, 'settings'), profiles.use(String(id || ''))));
+  handle('import:detect', (e) => (fromPage(e, 'settings'), require('./browserimport').detect()));
+  handle('import:run', (e, browser, profile, what) => {
+    fromPage(e, 'settings');
+    const w = what && typeof what === 'object' ? what : {};
+    return require('./browserimport').importFrom(String(browser || ''), String(profile || ''), { bookmarks: !!w.bookmarks, history: !!w.history, cookies: !!w.cookies });
+  });
   handle('suggest', (e, text) => services.suggest(String(text || '')));
 
   // ---- privacy ----
@@ -649,6 +666,7 @@ function register({ onSettings } = {}) {
       settings: data.settings.data,
       shortcuts: getShortcuts(data.settings.data.shortcuts),
       engines: enginesNamed(),
+      partition: data.PARTITION, // (the profile in use: its sign-ins and site data)
       state: windows.state(win),
     };
   }, { uiOnly: true });
