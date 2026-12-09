@@ -64,6 +64,9 @@ function judge(wc, { url, features }) {
   if (!on()) return 'allow';
   const from = wc.getURL();
   if (!/^https?:/i.test(from)) return 'allow';
+  // (a site the shield is off for (Bảo vệ trên …: privacy.adblockOff) gets none of the protections,
+  // this one too: pages that check their ad tab opened, as anti-adblock pages do, then work)
+  if (require('./adblock').isOff(from)) return 'allow';
   const p = presses.get(wc.id);
   const fresh = !!p && Date.now() - p.at < FRESH;
   if (fresh && p.links.some((l) => l.url === bare(url) && Date.now() - l.at < FRESH)) return 'allow';

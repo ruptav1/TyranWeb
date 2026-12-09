@@ -703,6 +703,11 @@ function register({ onSettings } = {}) {
   };
   // (a tab's lasting key: Lịch sử → Theo tab)
   const keyOf = (t) => (/^[\w-]{6,40}$/.test(String(t?.key || '')) ? { key: t.key } : {});
+  // (the group a tab is in: its id in its window, its name and colour)
+  const groupOf = (t) => {
+    const g = t?.group;
+    return g && typeof g === 'object' && /^[\w-]{1,40}$/.test(String(g.id || '')) ? { group: { id: String(g.id), name: String(g.name || '').slice(0, 60), color: String(g.color || '').slice(0, 12) } } : {};
+  };
   handle('session:update', (e, tabs, active) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const clean = (Array.isArray(tabs) ? tabs : [])
@@ -711,7 +716,7 @@ function register({ onSettings } = {}) {
       .map((t) => {
         const wc = liveTab(e, t.wcId);
         const history = wc ? tabHistory.read(wc) : tabHistory.clean(t.history);
-        return { url: t.url, title: String(t.title || ''), favicon: String(t.favicon || ''), pinned: !!t.pinned, ...keyOf(t), ...(wc ? { wcId: wc.id } : {}), ...(history ? { history } : {}) };
+        return { url: t.url, title: String(t.title || ''), favicon: String(t.favicon || ''), pinned: !!t.pinned, ...keyOf(t), ...groupOf(t), ...(wc ? { wcId: wc.id } : {}), ...(history ? { history } : {}) };
       });
     windows.updateSession(win.id, clean, active | 0);
   }, { uiOnly: true });
@@ -728,7 +733,7 @@ function register({ onSettings } = {}) {
       .map((t) => {
         const wc = liveTab(e, t.wcId);
         const history = wc ? tabHistory.read(wc) : tabHistory.clean(t.history);
-        return { url: t.url.slice(0, 8192), title: String(t.title || '').slice(0, 500), favicon: String(t.favicon || '').slice(0, 100000), pinned: !!t.pinned, ...keyOf(t), ...(history ? { history } : {}) };
+        return { url: t.url.slice(0, 8192), title: String(t.title || '').slice(0, 500), favicon: String(t.favicon || '').slice(0, 100000), pinned: !!t.pinned, ...keyOf(t), ...groupOf(t), ...(history ? { history } : {}) };
       });
   const entryOf = (e) => windows.windows.get(BrowserWindow.fromWebContents(e.sender)?.id);
   handle('win:strip', (e, r) => {
@@ -736,14 +741,15 @@ function register({ onSettings } = {}) {
     const n = (v) => Math.round(Number(v) || 0);
     if (entry) entry.strip = r ? { x: n(r.x), y: n(r.y), w: n(r.w), h: n(r.h) } : null;
   }, { uiOnly: true });
-  // (→ 'moved': into that window, 'window': a window of its own; the sender then closes those tabs)
-  handle('tabs:release', (e, { tabs, x, y } = {}) => {
+  // (→ 'moved': into that window, 'window': a window of its own; the sender then closes those tabs.
+  // fresh: into a new window whatever is there)
+  handle('tabs:release', (e, { tabs, x, y, fresh } = {}) => {
     const src = BrowserWindow.fromWebContents(e.sender);
     const entry = windows.windows.get(src.id);
     const list = tabsOf(e, tabs);
     if (!list.length) return '';
     const at = { x: Number(x) || 0, y: Number(y) || 0 };
-    const target = windows.stripAt(at, src.id, !!entry?.private);
+    const target = fresh ? null : windows.stripAt(at, src.id, !!entry?.private);
     if (target) {
       windows.adopt(target, list, at);
       return 'moved';
@@ -754,11 +760,12 @@ function register({ onSettings } = {}) {
     windows.createWindow({ isPrivate: !!entry?.private, restore: { tabs: list, active: 0 }, bounds: { x: Math.round(at.x - Math.min(160, w / 3)), y: Math.round(at.y - 18), width: w, height: h } });
     return 'window';
   }, { uiOnly: true });
-  handle('tabs:sendTo', (e, targetId, tabs, x, y) => {
+  // (whole: all of the sender's tabs, its window going: those of no group become one there)
+  handle('tabs:sendTo', (e, targetId, tabs, x, y, whole) => {
     const entry = entryOf(e);
     const target = windows.windows.get(Number(targetId));
     if (!target || target.win.isDestroyed() || !!target.private !== !!entry?.private) return false;
-    windows.adopt(target, tabsOf(e, tabs), x == null ? null : { x: Number(x), y: Number(y) });
+    windows.adopt(target, tabsOf(e, tabs), x == null ? null : { x: Number(x), y: Number(y) }, !!whole);
     return true;
   }, { uiOnly: true });
   // the only tab of a window dragged out of its strip: the window follows the pointer
@@ -790,14 +797,26 @@ function register({ onSettings } = {}) {
     return windows.stripAt({ x: Number(x) || 0, y: Number(y) || 0 }, win.id, entry.private)?.win.id ?? null;
   }, { uiOnly: true });
 
-  // ---- Lịch sử → Nhóm tab: the windows closed (windows.js), reopened whole
+  // ---- Lịch sử → Nhóm tab: the windows closed (windows.js), reopened whole; and the groups of tabs
+  // closed (Đóng nhóm), reopened as a group in the window used last
   windows.onGroupsChange(() => broadcast('winhistory:changed'));
-  handle('winhistory:list', () => (data.windowHistoryStore.data.items || []).map((g) => ({ id: g.id, at: g.at, active: g.active, tabs: g.tabs.map((t) => ({ url: t.url, title: t.title, favicon: t.favicon })) })));
+  handle('winhistory:list', () => (data.windowHistoryStore.data.items || []).map((g) => ({ id: g.id, at: g.at, active: g.active, ...(g.group ? { group: g.group } : {}), tabs: g.tabs.map((t) => ({ url: t.url, title: t.title, favicon: t.favicon })) })));
+  handle('winhistory:addGroup', (e, { tabs } = {}) => {
+    if (entryOf(e)?.private) return false;
+    const list = tabsOf(e, tabs);
+    const meta = list[0]?.group;
+    if (!list.length || !meta) return false;
+    windows.recordGroup({ tabs: list, active: 0 }, { name: meta.name, color: meta.color });
+    return true;
+  }, { uiOnly: true });
   handle('winhistory:open', (e, id) => {
     const g = (data.windowHistoryStore.data.items || []).find((x) => x.id === id);
     if (!g) return false;
     const open = new Set(windows.openTabKeys());
-    windows.createWindow({ restore: { tabs: g.tabs.map(({ key, ...t }) => (key && !open.has(key) ? { ...t, key } : t)), active: g.active | 0 } });
+    const tabs = g.tabs.map(({ key, ...t }) => (key && !open.has(key) ? { ...t, key } : t));
+    const last = g.group && [...windows.windows.values()].filter((w) => !w.private && !w.win.isDestroyed()).sort((a, b) => (b.focusedAt || 0) - (a.focusedAt || 0))[0];
+    if (last) windows.adopt(last, tabs, null);
+    else windows.createWindow({ restore: { tabs, active: g.active | 0 } });
     return true;
   });
   handle('winhistory:remove', (e, id) => {
@@ -854,12 +873,9 @@ function register({ onSettings } = {}) {
     switch (action) {
       case 'capture':
         return capture(wc);
-      case 'savePage': {
-        const r = await dialog.showSaveDialog(win, { title: t('Lưu trang'), defaultPath: path.join(app.getPath('downloads'), safeName(wc.getTitle(), '.html')), filters: [{ name: t('Trang web, hoàn chỉnh'), extensions: ['html'] }] });
-        if (r.canceled) return false;
-        await wc.savePage(r.filePath, 'HTMLComplete');
-        return r.filePath;
-      }
+      // (as a whole page with its files as before, or one MHTML file, a PDF, a picture: main/saveas.js)
+      case 'savePage':
+        return require('./saveas').savePage(win, wc, path.join(app.getPath('downloads'), safeName(wc.getTitle(), '.html')));
       case 'pdf': {
         const r = await dialog.showSaveDialog(win, { title: t('Lưu thành PDF'), defaultPath: path.join(app.getPath('downloads'), safeName(wc.getTitle(), '.pdf')), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
         if (r.canceled) return false;
@@ -872,6 +888,12 @@ function register({ onSettings } = {}) {
       case 'download':
         if (/^(https?|data|blob):/i.test(arg.url || '')) wc.downloadURL(arg.url);
         return true;
+      // Lưu ảnh thành… / Lưu video thành… / Lưu âm thanh thành…: in the type picked (main/saveas.js)
+      case 'saveMediaAs':
+        return require('./saveas').saveMedia(win, wc, { url: String(arg.url || ''), kind: String(arg.kind || ''), to: String(arg.to || '').toLowerCase() });
+      // what that picture, video or sound is (its menu's name and the types it lists)
+      case 'mediaInfo':
+        return require('./saveas').mediaInfo(wc, { url: String(arg.url || ''), kind: String(arg.kind || '') });
       case 'pip':
         return wc.executeJavaScript(PIP_SCRIPT, true);
       case 'wallpaperFromImage': {

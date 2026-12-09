@@ -18,12 +18,24 @@ export const T = {
   split: null, // { a, b, ratio }
   closed: [],
   strip: null,
+  // tab groups: one pill in the strip for each, its tabs (always side by side in `list`, tab.group =
+  // its id) in a row of their own under the strip while it is open (or under it, in vertical tabs)
+  groups: [], // { id, name, color }
+  openGroup: null,
+  bar: null, // (that row)
+  kids: null, // (the box of the open group's tabs: in that row, or in the vertical strip)
+  els: new Map(), // tab id → its element, wherever it is
+  // tabs picked with Ctrl / Shift + click (a menu then acts on all of them)
+  selected: new Set(),
+  anchor: null,
 };
 
 export const byId = (id) => T.list.find((t) => t.id === id);
 export const active = () => byId(T.activeId);
 export const byWc = (wcId) => T.list.find((t) => t.wcId === wcId);
 export const indexOf = (id) => T.list.findIndex((t) => t.id === id);
+export const groupOf = (id) => T.groups.find((g) => g.id === id) || null;
+export const membersOf = (gid) => T.list.filter((t) => t.group === gid);
 
 // an incognito tab (or any tab of an incognito window) browses in the private session, which keeps
 // nothing: no history, no session, no saved zoom or permissions
@@ -33,7 +45,9 @@ function partition(tab) {
 export const hasIncognito = () => S.private || T.list.some((t) => t.incognito);
 
 // ---------------------------------------------------------------- creation
-export function createTab({ url = NEWTAB, background = false, index, pinned = false, title, favicon, sleeping = false, openerId, incognito = false, history = null, key } = {}) {
+// (handle: a page's window.open opened it, and has a stand-in for its window: main/winopen.js;
+// group: the id of one of this window's groups it goes into, else the group of the tab that opened it)
+export function createTab({ url = NEWTAB, background = false, index, pinned = false, title, favicon, sleeping = false, openerId, incognito = false, history = null, key, handle = null, group } = {}) {
   // (a key already used by a tab of this window: this one is another tab)
   if (!KEY.test(key || '') || T.list.some((x) => x.key === key)) key = newKey();
   const tab = {
@@ -58,12 +72,20 @@ export function createTab({ url = NEWTAB, background = false, index, pinned = fa
     error: null,
     lastActive: Date.now(),
     openerId,
+    handle: typeof handle === 'string' ? handle : null,
     history: null, // (its back/forward list while it has no page: asleep, or not yet woken)
     historyToken: null,
+    group: null,
   };
   if (history) keepHistory(tab, history);
+  if (!pinned) tab.group = group === undefined ? (openerId && byId(openerId)?.group) || null : groupOf(group) ? group : null;
+  // (into a group: after its last tab, unless placed among its tabs)
+  const run = tab.group ? membersOf(tab.group) : [];
+  if (run.length && (index === undefined || index < indexOf(run[0].id) || index > indexOf(run[run.length - 1].id) + 1)) index = indexOf(run[run.length - 1].id) + 1;
   if (index === undefined) index = T.list.length; // (a new tab always goes last, by the + button)
-  if (!pinned) index = Math.max(index, T.list.filter((t) => t.pinned).length);
+  // (pinned tabs stay first)
+  const pins = T.list.filter((t) => t.pinned).length;
+  index = pinned ? Math.min(index, pins) : Math.max(index, pins);
   T.list.splice(index, 0, tab);
   if (!sleeping) mount(tab);
   renderStrip();
@@ -121,9 +143,11 @@ function keepHistory(tab, history) {
   api.invoke('tabs:stash', tab.historyToken, history).catch(() => {});
 }
 
-// a tab as another window is given it (its back/forward list read from its page there, or the one it keeps)
+// a tab as another window is given it (its back/forward list read from its page there, or the one it
+// keeps), with its group's name and colour
 export function tabPayload(tab) {
-  return { url: tab.url, title: tab.title, favicon: tab.favicon, pinned: tab.pinned, key: tab.key, wcId: tab.ready ? tab.wcId : null, history: tab.ready ? null : tab.history };
+  const g = groupOf(tab.group);
+  return { url: tab.url, title: tab.title, favicon: tab.favicon, pinned: tab.pinned, key: tab.key, wcId: tab.ready ? tab.wcId : null, history: tab.ready ? null : tab.history, ...(g ? { group: { id: g.id, name: g.name, color: g.color } } : {}) };
 }
 
 // its back/forward list as the page has it now (or the one it keeps while it has none)
@@ -154,6 +178,9 @@ function wire(tab, wv) {
       tab.history = null; // (its page has it now)
       tab.wcId = wv.getWebContentsId();
       if (tab.muted) wv.setAudioMuted(true);
+      // (the page that opened it may close it, bring it to the front or send it elsewhere now)
+      if (tab.handle) api.invoke('winopen:bind', tab.handle, tab.wcId).catch(() => {});
+      tab.handle = null;
     }
     applyZoom(tab);
     syncNav(tab);
@@ -334,6 +361,7 @@ export function activate(id, { focus = true } = {}) {
   if (prev && prev !== tab) prev.lastActive = Date.now();
   T.activeId = id;
   tab.lastActive = Date.now();
+  T.openGroup = tab.group || null; // (its group's row shown; none for a tab of no group)
   if (tab.sleeping) mount(tab);
   layoutPanes();
   renderStrip();
@@ -355,7 +383,7 @@ export function activate(id, { focus = true } = {}) {
 export function focusTab(tab = active()) {
   if (!tab) return;
   if (isNewTab(tab.url)) emit('focus-omnibox');
-  else requestAnimationFrame(() => tab.webview?.focus());
+  else requestAnimationFrame(() => tab.webview?.isConnected && tab.webview.focus()); // (unless closed meanwhile)
 }
 
 export function layoutPanes() {
@@ -461,6 +489,7 @@ export function closeTab(id, { force = false, moved = false } = {}) {
     if (!kept.incognito) api.invoke('closed:add', kept).catch(() => {});
   });
   T.list.splice(i, 1);
+  T.selected.delete(id);
   emit('tab:closed', tab);
   emit('tabs:changed');
   // closing the last tab keeps the window (and the app) open on a fresh new tab
@@ -471,13 +500,29 @@ export function closeTab(id, { force = false, moved = false } = {}) {
   }
   if (T.activeId === id) {
     const opener = tab.openerId && byId(tab.openerId);
-    const next = T.list[i] && T.list[i].openerId === tab.openerId && tab.openerId ? T.list[i] : opener || T.list[Math.min(i, T.list.length - 1)];
+    // (one of its group's tabs while it has any: the one after it, else the one before)
+    const kin = tab.group && (T.list[i]?.group === tab.group ? T.list[i] : T.list[i - 1]?.group === tab.group ? T.list[i - 1] : null);
+    const next = kin || (T.list[i] && T.list[i].openerId === tab.openerId && tab.openerId ? T.list[i] : opener || T.list[Math.min(i, T.list.length - 1)]);
     activate(next.id);
   } else {
     layoutPanes();
     renderStrip();
   }
   saveSession();
+}
+
+// several tabs closed (or moved to another window) together: the tab shown first moved off them, to
+// the next one that stays (else the one before them), so none of them is woken on the way
+export function closeTabs(ids, { moved = false } = {}) {
+  const going = new Set(ids);
+  const cur = active();
+  if (cur && going.has(cur.id)) {
+    const i = indexOf(cur.id);
+    const stay = T.list.slice(i + 1).find((x) => !going.has(x.id)) || T.list.slice(0, i).reverse().find((x) => !going.has(x.id));
+    if (stay) activate(stay.id);
+    else if (!moved) createTab();
+  }
+  for (const id of ids) closeTab(id, { force: true, moved });
 }
 
 export function closeOthers(id) {
@@ -584,6 +629,221 @@ export function moveTab(id, toIndex) {
   saveSession();
 }
 
+// ---------------------------------------------------------------- tab groups
+export const GROUP_COLORS = { blue: '#4c8bf5', red: '#e5534b', yellow: '#d6a312', green: '#2da44e', pink: '#e86aa6', purple: '#9b6cf0', cyan: '#1fb6c9', orange: '#f0883e', grey: '#8b949e' };
+const COLOR_NAMES = Object.keys(GROUP_COLORS);
+const newGroupId = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function nextColor() {
+  const used = new Set(T.groups.map((g) => g.color));
+  return COLOR_NAMES.find((c) => !used.has(c)) || COLOR_NAMES[T.groups.length % COLOR_NAMES.length];
+}
+
+// a new group's name: the site all its tabs are on, else Nhóm 1, Nhóm 2…
+function autoName(tabs) {
+  const hosts = new Set(tabs.map((x) => (/^https?:/i.test(x.url || '') ? hostOf(x.url) : '')));
+  if (hosts.size === 1 && !hosts.has('')) return [...hosts][0];
+  let n = 1;
+  while (T.groups.some((g) => g.name === t('Nhóm {0}', n))) n++;
+  return t('Nhóm {0}', n);
+}
+
+function newGroup(tabs, { name, color } = {}) {
+  const g = { id: newGroupId(), name: String(name || '').trim().slice(0, 60) || autoName(tabs), color: GROUP_COLORS[color] ? color : nextColor() };
+  T.groups.push(g);
+  return g;
+}
+
+// each group's tabs side by side (where its first one is), no pinned tab in one, no group left empty
+function normalize() {
+  for (const x of T.list) if (x.group && (x.pinned || !groupOf(x.group))) x.group = null;
+  T.groups = T.groups.filter((g) => T.list.some((x) => x.group === g.id));
+  const out = [];
+  const done = new Set();
+  for (const x of T.list) {
+    if (!x.group) out.push(x);
+    else if (!done.has(x.group)) {
+      done.add(x.group);
+      out.push(...T.list.filter((y) => y.group === x.group));
+    }
+  }
+  T.list.splice(0, T.list.length, ...out);
+  if (T.openGroup && !groupOf(T.openGroup)) T.openGroup = null;
+  for (const id of [...T.selected]) if (!byId(id)) T.selected.delete(id);
+}
+
+function changed() {
+  normalize();
+  renderStrip();
+  layoutPanes();
+  saveSession();
+  emit('tabs:changed');
+}
+
+// those tabs made a group of their own (pinned ones left out); its row opens if the tab shown is one
+export function groupTabs(ids, opts) {
+  const tabs = T.list.filter((x) => ids.includes(x.id) && !x.pinned);
+  if (!tabs.length) return null;
+  const g = newGroup(tabs, opts);
+  for (const x of tabs) x.group = g.id;
+  if (tabs.includes(active())) T.openGroup = g.id;
+  clearSelection(false);
+  changed();
+  return g;
+}
+
+// those tabs moved into a group, after its tabs
+export function addToGroup(ids, gid) {
+  const run = membersOf(gid);
+  const tabs = T.list.filter((x) => ids.includes(x.id) && !x.pinned && x.group !== gid);
+  if (!run.length || !tabs.length) return;
+  const last = run[run.length - 1];
+  for (const x of tabs) {
+    T.list.splice(indexOf(x.id), 1);
+    x.group = gid;
+  }
+  T.list.splice(indexOf(last.id) + 1, 0, ...tabs);
+  if (tabs.includes(active())) T.openGroup = gid;
+  clearSelection(false);
+  changed();
+}
+
+// those tabs out of their groups, each placed right after the group it was in
+export function ungroup(ids) {
+  const tabs = T.list.filter((x) => ids.includes(x.id) && x.group).reverse();
+  for (const x of tabs) {
+    const run = membersOf(x.group);
+    const last = run[run.length - 1];
+    x.group = null;
+    if (last !== x) {
+      T.list.splice(indexOf(x.id), 1);
+      T.list.splice(indexOf(last.id) + 1, 0, x);
+    }
+  }
+  if (!active()?.group) T.openGroup = null;
+  clearSelection(false);
+  changed();
+}
+
+// a group undone: its tabs stay where they are, in no group
+export function dissolveGroup(gid) {
+  for (const x of membersOf(gid)) x.group = null;
+  changed();
+}
+
+export function renameGroup(gid, name) {
+  const g = groupOf(gid);
+  name = String(name || '').trim().slice(0, 60);
+  if (!g || !name) return;
+  g.name = name;
+  renderStrip();
+  saveSession();
+}
+
+export function recolorGroup(gid, color) {
+  const g = groupOf(gid);
+  if (!g || !GROUP_COLORS[color]) return;
+  g.color = color;
+  renderStrip();
+  saveSession();
+}
+
+// its pill pressed: its row put away when it is open, else shown with the tab of it last looked at
+export function toggleGroup(gid) {
+  if (!groupOf(gid)) return;
+  if (T.openGroup === gid) {
+    T.openGroup = null;
+    renderStrip();
+    return;
+  }
+  const last = membersOf(gid).sort((a, b) => b.lastActive - a.lastActive)[0];
+  if (last) activate(last.id);
+}
+
+// a group closed: kept in Lịch sử → Nhóm tab (reopened whole from there), then its tabs closed
+export function closeGroup(gid) {
+  const g = groupOf(gid);
+  if (!g) return;
+  const tabs = membersOf(gid);
+  const kept = tabs.filter((x) => !x.incognito && !isNewTab(x.url));
+  if (!S.private && kept.length) api.invoke('winhistory:addGroup', { tabs: payloads(kept, true) }).catch(() => {});
+  closeTabs(tabs.map((x) => x.id));
+}
+
+// tabs as another window is given them: with their group only when all of its tabs go
+export function payloads(tabs, whole = false) {
+  return tabs.map((x) => {
+    const p = tabPayload(x);
+    if (p.group && !whole && !membersOf(x.group).every((y) => tabs.includes(y))) delete p.group;
+    return p;
+  });
+}
+
+// those tabs in a window of their own
+export async function toNewWindow(ids) {
+  const tabs = T.list.filter((x) => ids.includes(x.id));
+  if (!tabs.length) return;
+  clearSelection(false);
+  const done = await api.invoke('tabs:release', { tabs: payloads(tabs), x: window.screenX + 60, y: window.screenY + 60, fresh: true }).catch(() => '');
+  if (done) closeTabs(tabs.map((x) => x.id), { moved: true });
+}
+
+// tabs (or a group's, all together) moved next to an item of their row: a tab, or a group (before its
+// first tab, or after its last)
+export function moveTabs(ids, target, after) {
+  const moving = T.list.filter((x) => ids.includes(x.id));
+  const rest = T.list.filter((x) => !ids.includes(x.id));
+  const run = groupOf(target) ? rest.filter((x) => x.group === target) : rest.filter((x) => x.id === target);
+  if (!moving.length || !run.length) return;
+  rest.splice(rest.indexOf(after ? run[run.length - 1] : run[0]) + (after ? 1 : 0), 0, ...moving);
+  T.list.splice(0, T.list.length, ...rest);
+  if (!active()?.group) T.openGroup = null;
+  changed();
+}
+
+// the groups of tabs coming from elsewhere (restored, from another window, reopened from Lịch sử):
+// each group they name made here once, under an id of this window's
+export function groupJoiner() {
+  const made = new Map();
+  return (meta) => {
+    if (!meta || typeof meta !== 'object' || !meta.id) return null;
+    if (!made.has(meta.id)) made.set(meta.id, newGroup([], meta).id);
+    return made.get(meta.id);
+  };
+}
+
+// ---- tabs picked to act on together: Ctrl + click adds one or takes it back (the tab shown counts as
+// picked), Shift + click picks all of them from the last one picked to this one, in its row
+export const pickedTabs = () => T.list.filter((x) => T.selected.has(x.id));
+
+export function clearSelection(render = true) {
+  if (!T.selected.size) return;
+  T.selected.clear();
+  T.anchor = null;
+  if (render) renderStrip();
+}
+
+const rowOf = (tab) => (tab.group ? membersOf(tab.group) : T.list.filter((x) => !x.group));
+
+export function pickTab(id, { range = false } = {}) {
+  const tab = byId(id);
+  if (!tab) return;
+  if (range) {
+    if (!byId(T.anchor)) T.anchor = T.activeId;
+    const row = rowOf(tab);
+    const from = row.findIndex((x) => x.id === T.anchor);
+    const to = row.indexOf(tab);
+    if (from < 0) T.anchor = id;
+    T.selected = new Set(from < 0 ? [id] : row.slice(Math.min(from, to), Math.max(from, to) + 1).map((x) => x.id));
+  } else {
+    if (!T.selected.size && T.activeId && T.activeId !== id) T.selected.add(T.activeId);
+    if (T.selected.has(id)) T.selected.delete(id);
+    else T.selected.add(id);
+    T.anchor = id;
+  }
+  renderStrip();
+}
+
 // ---------------------------------------------------------------- zoom
 function zoomKey(tab) {
   return isInternal(tab.url) ? null : hostOf(tab.url);
@@ -641,8 +901,9 @@ setInterval(() => {
 export const saveSession = debounce(() => {
   if (S.private) return;
   const kept = T.list.filter((t) => !t.incognito); // (incognito tabs are never restored)
-  // (an open tab's back/forward list is read from its page, a sleeping one sends the one it keeps)
-  const tabs = kept.map((t) => ({ url: t.url, title: t.title, favicon: t.favicon, pinned: t.pinned, key: t.key, wcId: t.ready ? t.wcId : null, history: t.ready ? null : t.history }));
+  // (an open tab's back/forward list is read from its page, a sleeping one sends the one it keeps; its
+  // group's name and colour with it)
+  const tabs = kept.map(tabPayload);
   if (tabs.length) api.invoke('session:update', tabs, Math.max(0, kept.indexOf(active())));
 }, 600);
 
@@ -650,35 +911,103 @@ export const saveSession = debounce(() => {
 export function mountStrip(container) {
   if (!T.strip) {
     T.strip = h('div', { id: 'tabstrip' }, h('div', { class: 'tabs-scroll' }), h('button', { class: 'icon-btn newtab-btn', title: t('Tab mới (Ctrl+T) · chuột phải: tab ẩn danh'), html: icon('plus', 17), onclick: () => createTab(), oncontextmenu: (e) => (e.preventDefault(), emit('newtab-menu', { x: e.clientX, y: e.clientY })) }));
+    // the open group's tabs (and a new tab in it): in a row under the top bar, or under its pill in
+    // vertical tabs
+    T.kidsNew = h('button', { class: 'icon-btn group-new', title: t('Tab mới trong nhóm'), html: icon('plus', 15), onclick: () => T.openGroup && createTab({ group: T.openGroup }) });
+    T.kids = h('div', { class: 'group-tabs' });
+    T.bar = h('div', { id: 'groupbar', hidden: true }, h('div', { class: 'group-panel' }, T.kids));
+    $('#topbar').after(T.bar);
     wireStrip(T.strip);
   }
   container.append(T.strip);
   renderStrip();
 }
 
+const gels = new Map(); // group id → its pill
+
+function tabEl(tab) {
+  let el = T.els.get(tab.id);
+  if (!el) T.els.set(tab.id, (el = buildTab(tab)));
+  renderTab(tab, el);
+  return el;
+}
+
+function groupEl(g) {
+  let el = gels.get(g.id);
+  if (!el) {
+    el = h(
+      'div',
+      { class: 'tab-group', dataset: { group: g.id }, role: 'tab' },
+      h('span', { class: 'tg-chev', html: icon('chevronRight', 13) }),
+      h('span', { class: 'tg-icons' }),
+      h('span', { class: 'tg-name' }),
+      h('span', { class: 'tg-audio', html: icon('volume', 13) }),
+      h('span', { class: 'tg-count' })
+    );
+    gels.set(g.id, el);
+  }
+  renderGroup(g, el);
+  return el;
+}
+
+// (each element put in its box in this order; any other one there taken out)
+function arrange(box, els) {
+  const want = new Set(els);
+  let prev = null;
+  for (const el of els) {
+    const at = prev ? prev.nextSibling : box.firstChild;
+    if (at !== el) box.insertBefore(el, at);
+    prev = el;
+  }
+  for (const el of [...box.children]) if (!want.has(el)) el.remove();
+}
+
 export function renderStrip() {
   if (!T.strip) return;
+  normalize();
+  const vertical = T.strip.classList.contains('vertical');
   const scroll = T.strip.querySelector('.tabs-scroll');
+  const open = groupOf(T.openGroup);
+  // the strip: the tabs of no group, and a pill for each group where its tabs are (in vertical tabs,
+  // the open group's tabs under its pill)
+  const main = [];
   const seen = new Set();
-  let prev = null;
-  for (const t of T.list) {
-    let el = scroll.querySelector(`.tab[data-id="${t.id}"]`);
-    if (!el) el = buildTab(t);
-    renderTab(t, el);
-    const want = prev ? prev.nextSibling : scroll.firstChild;
-    if (want !== el) scroll.insertBefore(el, want);
-    prev = el;
-    seen.add(t.id);
+  for (const x of T.list) {
+    if (!x.group) main.push(tabEl(x));
+    else if (!seen.has(x.group)) {
+      seen.add(x.group);
+      const g = groupOf(x.group);
+      main.push(groupEl(g));
+      if (vertical && g === open) main.push(T.kids);
+    }
   }
-  for (const el of [...scroll.children]) if (!seen.has(el.dataset.id)) el.remove();
+  arrange(scroll, main);
+  const panel = T.bar.firstChild;
+  if (!vertical && T.kids.parentElement !== panel) panel.append(T.kids);
+  arrange(T.kids, open ? [...membersOf(open.id).map(tabEl), T.kidsNew] : []);
+  T.bar.hidden = vertical || !open;
+  if (open) for (const el of [T.bar, T.kids]) el.style.setProperty('--gc', GROUP_COLORS[open.color] || GROUP_COLORS.grey);
+  $('#app')?.classList.toggle('group-open', !T.bar.hidden);
+  // (the elements of tabs closed and of groups gone)
+  for (const [id, el] of T.els)
+    if (!byId(id)) {
+      el.remove();
+      T.els.delete(id);
+    }
+  for (const [id, el] of gels)
+    if (!groupOf(id)) {
+      el.remove();
+      gels.delete(id);
+    }
   // very many tabs: icons only (like Chrome)
-  const unpinned = T.list.filter((t) => !t.pinned).length;
-  const room = T.strip.getBoundingClientRect().width - T.list.filter((t) => t.pinned).length * 45 - 40;
-  T.strip.classList.toggle('narrow', unpinned > 0 && room / unpinned < 84);
+  const items = main.filter((el) => el !== T.kids && !el.classList.contains('pinned')).length;
+  const room = T.strip.getBoundingClientRect().width - T.list.filter((x) => x.pinned).length * 45 - 40;
+  T.strip.classList.toggle('narrow', items > 0 && room / items < 84);
 }
 
 function revealActive() {
-  T.strip?.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const el = T.els.get(T.activeId);
+  (el?.isConnected ? el : gels.get(active()?.group))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function buildTab(tab) {
@@ -694,11 +1023,15 @@ function buildTab(tab) {
   return el;
 }
 
-export function renderTab(tab, el = T.strip?.querySelector(`.tab[data-id="${tab.id}"]`)) {
+const logoIcon = '<img class="favicon" src="tyran://shared/logo.svg" alt="">';
+
+export function renderTab(tab, el = T.els.get(tab.id)) {
+  if (tab.group) renderGroup(groupOf(tab.group));
   if (!el) return;
   const s = T.split;
   const inSplit = s && (s.a === tab.id || s.b === tab.id);
   el.classList.toggle('active', tab.id === T.activeId);
+  el.classList.toggle('selected', T.selected.has(tab.id));
   el.classList.toggle('pinned', !!tab.pinned);
   el.classList.toggle('incognito', !!tab.incognito && !S.private);
   el.classList.toggle('sleeping', !!tab.sleeping);
@@ -710,11 +1043,7 @@ export function renderTab(tab, el = T.strip?.querySelector(`.tab[data-id="${tab.
   const iconKey = tab.loading ? 'loading' : `${tab.favicon}|${tab.title}`;
   if (iconBox.dataset.key !== iconKey) {
     iconBox.dataset.key = iconKey;
-    iconBox.innerHTML = tab.loading
-      ? '<span class="spinner"></span>'
-      : isInternal(tab.url)
-        ? '<img class="favicon" src="tyran://shared/logo.svg" alt="">'
-        : faviconHtml(tab.favicon, tab.title, tab.url);
+    iconBox.innerHTML = tab.loading ? '<span class="spinner"></span>' : isInternal(tab.url) ? logoIcon : faviconHtml(tab.favicon, tab.title, tab.url);
   }
   const title = el.querySelector('.tab-title');
   if (title.textContent !== tab.title) title.textContent = tab.title;
@@ -724,64 +1053,130 @@ export function renderTab(tab, el = T.strip?.querySelector(`.tab[data-id="${tab.
   if (showAudio) audio.innerHTML = icon(tab.muted ? 'muted' : 'volume', 13);
 }
 
+// a group's pill: its colour, the icons of its first tabs, its name, how many tabs it has, a sound
+// playing in one of them; joined to its row while that is open
+function renderGroup(g, el = gels.get(g?.id)) {
+  if (!g || !el) return;
+  const tabs = membersOf(g.id);
+  el.style.setProperty('--gc', GROUP_COLORS[g.color] || GROUP_COLORS.grey);
+  el.classList.toggle('open', T.openGroup === g.id);
+  el.classList.toggle('active', tabs.some((x) => x.id === T.activeId));
+  el.title = [g.name, ...tabs.map((x) => `· ${x.title}`)].join('\n');
+  const name = el.querySelector('.tg-name');
+  if (name.textContent !== g.name) name.textContent = g.name;
+  el.querySelector('.tg-count').textContent = String(tabs.length);
+  const shown = tabs.slice(0, 3);
+  const key = shown.map((x) => `${x.favicon}|${x.title}|${isInternal(x.url)}`).join('\n');
+  const icons = el.querySelector('.tg-icons');
+  if (icons.dataset.key !== key) {
+    icons.dataset.key = key;
+    icons.innerHTML = shown.map((x) => `<span class="tg-icon">${isInternal(x.url) ? logoIcon : faviconHtml(x.favicon, x.title, x.url)}</span>`).join('');
+  }
+  el.querySelector('.tg-audio').hidden = !tabs.some((x) => x.audible && !x.muted);
+}
+
 function wireStrip(strip) {
   const scroll = strip.querySelector('.tabs-scroll');
-  scroll.addEventListener('mousedown', (e) => {
-    const el = e.target.closest('.tab');
-    if (!el) return;
-    if (e.button === 1) {
-      e.preventDefault();
-      closeTab(el.dataset.id, { force: true });
-    } else if (e.button === 0 && !e.target.closest('.tab-close, .tab-audio')) {
-      activate(el.dataset.id);
-    }
-  });
-  scroll.addEventListener('click', (e) => {
-    const el = e.target.closest('.tab');
-    if (!el) return;
-    if (e.target.closest('.tab-close')) closeTab(el.dataset.id, { force: true });
-    else if (e.target.closest('.tab-audio')) toggleMute(el.dataset.id);
-  });
-  scroll.addEventListener('dblclick', (e) => {
-    if (!e.target.closest('.tab')) createTab();
-  });
-  scroll.addEventListener('contextmenu', (e) => {
-    const el = e.target.closest('.tab');
-    if (!el) return;
-    e.preventDefault();
-    emit('tab-menu', { tab: byId(el.dataset.id), x: e.clientX, y: e.clientY });
-  });
-  scroll.addEventListener(
-    'wheel',
-    (e) => {
-      if (strip.classList.contains('vertical')) return;
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        scroll.scrollLeft += e.deltaY;
+  let dragged = false; // (a pill let go after a drag is not pressed)
+  for (const box of [scroll, T.bar]) {
+    box.addEventListener('mousedown', (e) => {
+      const el = e.target.closest('.tab');
+      if (!el) return;
+      if (e.button === 1) {
         e.preventDefault();
+        closeTab(el.dataset.id, { force: true });
+      } else if (e.button === 0 && !e.target.closest('.tab-close, .tab-audio')) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+          e.preventDefault();
+          pickTab(el.dataset.id, { range: e.shiftKey });
+        } else {
+          clearSelection(false);
+          activate(el.dataset.id);
+        }
       }
-    },
-    { passive: false }
-  );
+    });
+    box.addEventListener('click', (e) => {
+      const pill = e.target.closest('.tab-group');
+      if (pill) {
+        if (!dragged) toggleGroup(pill.dataset.group);
+        return;
+      }
+      const el = e.target.closest('.tab');
+      if (!el) return;
+      if (e.target.closest('.tab-close')) closeTab(el.dataset.id, { force: true });
+      else if (e.target.closest('.tab-audio')) toggleMute(el.dataset.id);
+    });
+    box.addEventListener('dblclick', (e) => {
+      if (e.target.closest('.tab, .tab-group, .group-new')) return;
+      if (box === T.bar) {
+        if (T.openGroup) createTab({ group: T.openGroup });
+      } else if (!e.target.closest('.group-tabs')) createTab();
+    });
+    box.addEventListener('contextmenu', (e) => {
+      const pill = e.target.closest('.tab-group');
+      const el = e.target.closest('.tab');
+      if (!pill && !el) return;
+      e.preventDefault();
+      if (pill) emit('group-menu', { group: groupOf(pill.dataset.group), x: e.clientX, y: e.clientY });
+      else emit('tab-menu', { tab: byId(el.dataset.id), x: e.clientX, y: e.clientY });
+    });
+  }
+  for (const box of [scroll, T.kids])
+    box.addEventListener(
+      'wheel',
+      (e) => {
+        if (strip.classList.contains('vertical')) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          box.scrollLeft += e.deltaY;
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
 
-  // ---- dragging a tab, as in Chrome (pointer events, not the page's drag and drop): along the strip it
-  // follows the pointer and the others slide out of its way, among the pinned or the other tabs; taken
-  // out of the strip it leaves the window: dropped on another window's strip it becomes one of that
-  // window's tabs, where it is dropped; elsewhere it opens a window of its own there. A window's only
-  // tab takes the whole window along instead (into another window's strip as well).
-  const OUT = 36; // px beyond the strip's edge that take a tab out of it
+  // ---- dragging a tab, as in Chrome (pointer events, not the page's drag and drop): along its row it
+  // follows the pointer and the others slide out of its way (among the pinned tabs, the other tabs and
+  // groups' pills, or the tabs of its group); held over the middle of a group's pill it goes into that
+  // group. A group's pill takes all of its tabs along. Taken out of its row: dropped on the strip (from
+  // the group's row) it leaves its group, dropped on the open group's row (from the strip) it joins it;
+  // dropped on another window's strip it becomes one of that window's tabs, where it is dropped;
+  // elsewhere it opens a window of its own there. All of a window's tabs take the window along instead
+  // (into another window's strip as well).
+  const OUT = 36; // px beyond the row's edge that take a tab out of it
   let drag = null;
   const along = (vertical, r) => (vertical ? r.top + r.height / 2 : r.left + r.width / 2);
   const shiftCss = (vertical, px) => (px ? (vertical ? `translateY(${px}px)` : `translateX(${px}px)`) : '');
-  scroll.addEventListener('pointerdown', (e) => {
-    const el = e.target.closest('.tab');
-    if (!el || e.button !== 0 || e.target.closest('.tab-close, .tab-audio')) return;
-    drag = { id: el.dataset.id, el, pid: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, out: false, win: false };
-  });
+  const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  let hinted = null; // [element, class]: where a tab held out of its row would go
+  const hint = (el, cls) => {
+    if (hinted && (hinted[0] !== el || hinted[1] !== cls)) hinted[0].classList.remove(hinted[1]);
+    hinted = el ? [el, cls] : null;
+    el?.classList.add(cls);
+  };
+  // (the place among those elements a point is at: before the first whose middle is past it, else
+  // after the last)
+  const slotIn = (els, x) => {
+    const el = els.find((y) => x < along(false, y.getBoundingClientRect()));
+    return el ? { el, after: false } : els.length ? { el: els[els.length - 1], after: true } : null;
+  };
+  const down = (e) => {
+    const el = e.target.closest('.tab, .tab-group');
+    if (!el || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('.tab-close, .tab-audio')) return;
+    dragged = false;
+    drag = { id: el.dataset.id || null, gid: el.dataset.group || null, el, box: el.parentElement, pid: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, out: false, win: false };
+  };
+  scroll.addEventListener('pointerdown', down);
+  T.bar.addEventListener('pointerdown', down);
   const begin = () => {
     const d = drag;
-    const tab = byId(d.id);
+    const tab = d.id && byId(d.id);
     d.vertical = strip.classList.contains('vertical');
-    d.group = [...scroll.querySelectorAll('.tab')].filter((x) => !!byId(x.dataset.id)?.pinned === !!tab?.pinned);
+    d.main = d.box === scroll;
+    d.ids = d.gid ? membersOf(d.gid).map((x) => x.id) : [d.id];
+    // (an open folder in vertical tabs folded while its pill moves)
+    d.fold = d.vertical && d.gid && d.gid === T.openGroup;
+    if (d.fold) T.kids.style.display = 'none';
+    d.group = [...d.box.children].filter((x) => x.matches('.tab, .tab-group') && (!d.main || !!byId(x.dataset.id)?.pinned === !!tab?.pinned));
     d.rects = d.group.map((x) => x.getBoundingClientRect());
     d.from = d.group.indexOf(d.el);
     d.to = d.from;
@@ -798,33 +1193,42 @@ function wireStrip(strip) {
     }
     d.el.classList.add('dragging');
     strip.classList.add('tab-drag');
+    T.bar.classList.add('tab-drag');
   };
   const settle = (d) => {
+    if (d.fold) T.kids.style.display = '';
     strip.classList.remove('tab-drag');
+    T.bar.classList.remove('tab-drag');
     for (const x of d.group || []) x.style.transform = '';
     d.el.classList.remove('dragging', 'torn');
     d.ghost?.remove();
+    hint(null);
   };
-  // (out of the strip: the gap it leaves stays where it was; a ghost of it follows the pointer, or its
+  // (out of its row: the gap it leaves stays where it was; a ghost of it follows the pointer, or its
   // window does)
   const goOut = (d, e) => {
     for (const x of d.group) x.style.transform = '';
+    hint(null);
+    d.into = null;
     d.el.classList.add('torn');
-    if (T.list.length === 1) {
+    if (d.ids.length >= T.list.length) {
       d.win = true;
       api.invoke('win:dragStart', e.clientX, e.clientY).catch(() => {});
       return;
     }
     d.ghost = d.el.cloneNode(true);
-    d.ghost.classList.remove('dragging', 'torn', 'active');
+    d.ghost.classList.remove('dragging', 'torn', 'active', 'open', 'selected');
     d.ghost.classList.add('tab-ghost');
-    d.ghost.style.cssText = `width:${d.rects[d.from].width}px;height:${d.rects[d.from].height}px`;
+    d.ghost.style.width = `${d.rects[d.from].width}px`;
+    d.ghost.style.height = `${d.rects[d.from].height}px`;
     document.body.append(d.ghost);
   };
   const goIn = (d) => {
     d.el.classList.remove('torn');
     d.ghost?.remove();
     d.ghost = null;
+    d.slot = null;
+    hint(null);
   };
   let moving = 0;
   window.addEventListener('pointermove', (e) => {
@@ -836,7 +1240,7 @@ function wireStrip(strip) {
       if (Math.hypot(dx, dy) < 6) return;
       begin();
     }
-    // the window going along with the pointer (its only tab dragged out): until the pointer is let go
+    // the window going along with the pointer (all its tabs dragged out): until the pointer is let go
     if (d.win) {
       if (!moving) {
         moving = requestAnimationFrame(() => {
@@ -848,8 +1252,11 @@ function wireStrip(strip) {
       d.sy = e.screenY;
       return;
     }
-    const sr = strip.getBoundingClientRect();
-    const out = d.vertical ? e.clientX < sr.left - OUT || e.clientX > sr.right + OUT : e.clientY < sr.top - OUT || e.clientY > sr.bottom + OUT;
+    // (the group's row is left upwards at once, for the strip just above it; the strip downwards at
+    // once while a group's row is under it)
+    const sr = (!d.main && !d.vertical ? T.bar : strip).getBoundingClientRect();
+    const below = !d.vertical && d.main && !d.gid && !T.bar.hidden ? 4 : OUT;
+    const out = d.vertical ? e.clientX < sr.left - OUT || e.clientX > sr.right + OUT : e.clientY < sr.top - (d.main ? OUT : 4) || e.clientY > sr.bottom + below;
     if (out !== d.out) {
       d.out = out;
       if (out) goOut(d, e);
@@ -861,10 +1268,17 @@ function wireStrip(strip) {
         d.ghost.style.left = `${e.clientX - 40}px`;
         d.ghost.style.top = `${e.clientY - 14}px`;
       }
+      // (where it would go in this window's other row)
+      d.slot = null;
+      if (!d.vertical && !d.gid) {
+        if (!d.main && inside(strip.getBoundingClientRect(), e.clientX, e.clientY)) d.slot = slotIn([...scroll.children].filter((x) => x.matches('.tab:not(.pinned), .tab-group')), e.clientX);
+        else if (d.main && !T.bar.hidden && inside(T.bar.getBoundingClientRect(), e.clientX, e.clientY)) d.slot = slotIn([...T.kids.querySelectorAll('.tab')], e.clientX);
+      }
+      hint(d.slot?.el, d.slot?.after ? 'drop-after' : 'drop-before');
       return;
     }
-    // along the strip: it follows the pointer within its group's span, and whichever tab's middle it
-    // has passed slides into the place it left
+    // along its row: it follows the pointer within its peers' span, and whichever one's middle it has
+    // passed slides into the place it left; over the middle of a group's pill, it would go in there
     const me = d.rects[d.from];
     const first = d.rects[0];
     const last = d.rects[d.rects.length - 1];
@@ -874,9 +1288,20 @@ function wireStrip(strip) {
     d.el.style.transform = shiftCss(d.vertical, moved);
     const c = along(d.vertical, me) + moved;
     let to = d.from;
+    let into = null;
     d.group.forEach((x, j) => {
       if (j === d.from) return;
-      const cj = along(d.vertical, d.rects[j]);
+      const r = d.rects[j];
+      if (!d.gid && x.dataset.group) {
+        const a = d.vertical ? r.top : r.left;
+        const len = d.vertical ? r.height : r.width;
+        if (c > a + len * 0.25 && c < a + len * 0.75) {
+          into = x;
+          x.style.transform = '';
+          return;
+        }
+      }
+      const cj = along(d.vertical, r);
       let px = 0;
       if (j > d.from && c > cj) {
         px = -d.size;
@@ -888,14 +1313,18 @@ function wireStrip(strip) {
       x.style.transform = shiftCss(d.vertical, px);
     });
     d.to = to;
+    d.into = into?.dataset.group || null;
+    hint(into, 'drop-into');
   });
   const finish = async (e) => {
     const d = drag;
     if (!d || e.pointerId !== d.pid) return;
     drag = null;
     if (!d.on) return;
+    dragged = true;
     // (the others back in place at once, before the strip is drawn again in its new order)
     for (const x of d.group) x.style.transition = 'none';
+    const slot = d.slot;
     settle(d);
     requestAnimationFrame(() => d.group.forEach((x) => (x.style.transition = '')));
     if (e.type === 'pointercancel') return;
@@ -905,32 +1334,43 @@ function wireStrip(strip) {
       return;
     }
     if (!d.out) {
-      if (d.to !== d.from) moveTab(d.id, indexOf(d.group[d.to].dataset.id));
+      if (d.into) addToGroup(d.ids, d.into);
+      else if (d.to !== d.from) moveTabs(d.ids, d.group[d.to].dataset.group || d.group[d.to].dataset.id, d.to > d.from);
       return;
     }
+    // into this window's other row: out of its group, or into the open one
     const tab = byId(d.id);
-    if (!tab) return;
-    const done = await api.invoke('tabs:release', { tabs: [tabPayload(tab)], x: e.screenX, y: e.screenY }).catch(() => '');
-    if (done) closeTab(d.id, { force: true, moved: true });
+    if (slot && tab) {
+      tab.group = d.main ? T.openGroup : null;
+      moveTabs([d.id], slot.el.dataset.group || slot.el.dataset.id, slot.after);
+      return;
+    }
+    const tabs = d.ids.map(byId).filter(Boolean);
+    if (!tabs.length) return;
+    const done = await api.invoke('tabs:release', { tabs: payloads(tabs), x: e.screenX, y: e.screenY }).catch(() => '');
+    if (done) closeTabs(tabs.map((x) => x.id), { moved: true });
   };
   window.addEventListener('pointerup', finish);
   window.addEventListener('pointercancel', finish);
 
-  // links dropped on the strip open in a tab there; files too (from File Explorer, or a download
-  // dragged out of Tải xuống gần đây), each in a tab of its own
-  scroll.addEventListener('dragover', (e) => e.preventDefault());
-  scroll.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    const at = indexAt(e.clientX, e.clientY);
-    const paths = [...(e.dataTransfer.files || [])].map((f) => api.pathOf?.(f)).filter(Boolean);
-    if (paths.length) {
-      const urls = await api.invoke('files:urls', paths).catch(() => []);
-      urls.forEach((url, i) => createTab({ url, index: at + i, background: i > 0 }));
-      return;
-    }
-    const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split('\n')[0].trim();
-    if (/^https?:\/\//i.test(url)) createTab({ url, index: at });
-  });
+  // links dropped on the strip open in a tab there (on the open group's row: in that group); files
+  // too (from File Explorer, or a download dragged out of Tải xuống gần đây), each in a tab of its own
+  for (const box of [scroll, T.bar]) {
+    box.addEventListener('dragover', (e) => e.preventDefault());
+    box.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const inGroup = box === T.bar ? T.openGroup : null;
+      const at = inGroup ? undefined : indexAt(e.clientX, e.clientY);
+      const paths = [...(e.dataTransfer.files || [])].map((f) => api.pathOf?.(f)).filter(Boolean);
+      if (paths.length) {
+        const urls = await api.invoke('files:urls', paths).catch(() => []);
+        urls.forEach((url, i) => createTab({ url, index: at === undefined ? undefined : at + i, background: i > 0, group: inGroup }));
+        return;
+      }
+      const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split('\n')[0].trim();
+      if (/^https?:\/\//i.test(url)) createTab({ url, index: at, group: inGroup });
+    });
+  }
 
   // where the strip is, for a tab dragged from another window (main/windows.js stripAt)
   const report = () => {
@@ -943,21 +1383,24 @@ function wireStrip(strip) {
   report();
 }
 
-// the place in the strip a point (in the window) is at: before the first tab whose middle is past it
+// the place in the list a point on the strip (in the window) is at: before the first tab or group
+// whose middle is past it
 function indexAt(x, y) {
   if (!T.strip || x == null) return T.list.length;
   const vertical = T.strip.classList.contains('vertical');
-  const els = [...T.strip.querySelectorAll('.tabs-scroll .tab')];
-  const i = els.findIndex((el) => {
+  const els = [...T.strip.querySelectorAll('.tabs-scroll > .tab, .tabs-scroll > .tab-group')];
+  const el = els.find((el) => {
     const r = el.getBoundingClientRect();
     return vertical ? y < r.top + r.height / 2 : x < r.left + r.width / 2;
   });
-  return i < 0 ? T.list.length : i;
+  if (!el) return T.list.length;
+  const first = el.dataset.group ? membersOf(el.dataset.group)[0] : byId(el.dataset.id);
+  return first ? indexOf(first.id) : T.list.length;
 }
 
 // every tab of this window given to another one (a window dropped on its strip); this one then closes
 async function giveAll(targetId, x, y) {
-  const ok = await api.invoke('tabs:sendTo', targetId, T.list.map(tabPayload), x, y).catch(() => false);
+  const ok = await api.invoke('tabs:sendTo', targetId, T.list.map(tabPayload), x, y, true).catch(() => false);
   if (ok) api.invoke('win:action', 'closeMoved');
 }
 api.on('win:mergeInto', ({ targetId, x, y }) => giveAll(targetId, x, y));
@@ -978,12 +1421,21 @@ api.on('tab:focusKey', (key) => {
   if (tab) activate(tab.id);
 });
 
-// tabs from another window, placed where they were dropped (else last); the first one shown
-api.on('tabs:adopt', ({ tabs, x, y }) => {
-  let at = indexAt(x, y);
+// tabs from another window (or a group reopened from Lịch sử), placed where they were dropped (else
+// last), in their groups; the first one shown. A whole window's tabs of no group become a group of
+// their own (two or more of them); a tab dropped on the open group's row goes into that group.
+api.on('tabs:adopt', ({ tabs, x, y, whole }) => {
+  const list = Array.isArray(tabs) ? tabs : [];
+  const r = x == null || T.bar.hidden ? null : T.bar.getBoundingClientRect();
+  const onRow = r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? T.openGroup : null;
+  let at = onRow ? undefined : indexAt(x, y);
+  const join = groupJoiner();
+  const loose = list.filter((t) => !t.group && !t.pinned);
+  let own = null; // (made with its first tab, so it is never an empty group)
   let first = null;
-  for (const t of tabs || []) {
-    const tab = createTab({ url: t.url, title: t.title, favicon: t.favicon, pinned: !!t.pinned, history: t.history || null, key: t.key, index: at++, background: true, sleeping: !!first });
+  for (const t of list) {
+    const group = t.group ? join(t.group) : t.pinned ? null : whole && loose.length > 1 ? (own ||= newGroup(loose).id) : onRow;
+    const tab = createTab({ url: t.url, title: t.title, favicon: t.favicon, pinned: !!t.pinned, history: t.history || null, key: t.key, index: at === undefined ? undefined : at++, background: true, sleeping: !!first, group });
     first ||= tab;
   }
   if (first) activate(first.id);

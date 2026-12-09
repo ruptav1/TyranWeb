@@ -171,18 +171,20 @@ function stripAt(point, exceptId, isPrivate) {
   return hits.sort((a, b) => (b.focusedAt || 0) - (a.focusedAt || 0))[0] || null;
 }
 
-// tabs given to a window (from another one), placed where the point is over its strip
-function adopt(entry, tabs, point) {
+// tabs given to a window (from another one), placed where the point is over its strip (whole: all of
+// a window's, those of no group made a group there)
+function adopt(entry, tabs, point, whole = false) {
   const c = entry.win.getContentBounds();
   if (entry.win.isMinimized()) entry.win.restore();
-  entry.win.webContents.send('tabs:adopt', { tabs, x: point ? point.x - c.x : null, y: point ? point.y - c.y : null });
+  entry.win.webContents.send('tabs:adopt', { tabs, x: point ? point.x - c.x : null, y: point ? point.y - c.y : null, whole });
   entry.win.focus();
 }
 
 // ---- the history of tab groups (Lịch sử → Nhóm tab): a window's tabs when it closed, with their
-// back/forward lists; new tab pages left out; the same group twice in a row kept once
+// back/forward lists; new tab pages left out; the same group twice in a row kept once. A group of tabs
+// closed in a window (`group`: its name and colour) goes there too.
 let onGroups = () => {};
-function recordGroup(entry) {
+function recordGroup(entry, group = null) {
   const tabs = (entry.tabs || [])
     .filter((t) => t && !/^tyran:\/\/newtab/i.test(t.url))
     .map(({ wcId, ...t }) => {
@@ -194,7 +196,7 @@ function recordGroup(entry) {
   const items = store.data.items || [];
   const key = (g) => g.tabs.map((t) => t.url).join('\n');
   if (items[0] && key(items[0]) === key({ tabs })) items[0].at = Date.now();
-  else items.unshift({ id: data.uid('g'), at: Date.now(), tabs, active: Math.min(entry.active | 0, tabs.length - 1) });
+  else items.unshift({ id: data.uid('g'), at: Date.now(), tabs, active: Math.min(entry.active | 0, tabs.length - 1), ...(group ? { group: { name: String(group.name || ''), color: String(group.color || '') } } : {}) });
   store.data.items = items.slice(0, 40);
   store.save();
   onGroups();

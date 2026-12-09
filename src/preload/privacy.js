@@ -34,10 +34,13 @@ function protect(cfg, langs) {
     if (d && typeof d.get === 'function') Object.defineProperty(obj, name, { ...d, get: stand(d.get, make(d.get)) });
   }
 
-  // RGBA pixels changed a little: the same picture gives the same result on this site in this run
+  // RGBA pixels changed a little: the same picture gives the same result on this site in this run.
+  // A few pixels read at once are left as they are: that is a page asking what is under the mouse
+  // (canvas games, editors and puzzle captchas pick shapes by colour), where one changed pixel means
+  // nothing is found and nothing can be dragged; a fingerprint reads a whole drawing.
   function farble(px) {
     const n = px.length >> 2;
-    if (!n) return;
+    if (n < 256) return;
     let h = (seed ^ n) >>> 0;
     const stride = Math.max(1, Math.floor(n / 64));
     for (let i = 0; i < n; i += stride) h = (Math.imul(h ^ (px[i * 4] | (px[i * 4 + 1] << 8) | (px[i * 4 + 2] << 16) | (px[i * 4 + 3] << 24)), 0x5bd1e995) ^ (h >>> 13)) >>> 0;

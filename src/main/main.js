@@ -55,16 +55,21 @@ function applyPageScheme(s) {
 }
 
 // ---------- guests (web pages inside <webview>) ----------
-function openInTab(guest, url, background) {
+// (handle: the page's window.open gets a stand-in for the tab's window, main/winopen.js)
+function openInTab(guest, url, background, handle = null) {
   const host = guest.hostWebContents;
-  if (host && !host.isDestroyed()) return host.send('tab:open', { url, background, openerWcId: guest.id });
+  if (host && !host.isDestroyed()) return host.send('tab:open', { url, background, openerWcId: guest.id, handle });
   const win = BrowserWindow.getFocusedWindow() || [...windows.windows.values()].find((w) => !w.private)?.win;
-  win?.webContents.send('tab:open', { url, background: false });
+  win?.webContents.send('tab:open', { url, background: false, handle });
 }
 
 function setupGuest(contents) {
   const popupGuard = require('./popupguard');
-  contents.once('destroyed', () => popupGuard.forget(contents.id));
+  const winOpen = require('./winopen');
+  contents.once('destroyed', () => {
+    popupGuard.forget(contents.id);
+    winOpen.forget(contents.id);
+  });
   contents.setWindowOpenHandler(({ url, disposition, features }) => {
     // (Chặn tab tự nhảy: a page opening one by itself keeps it out of sight - main/popupguard.js)
     const verdict = popupGuard.judge(contents, { url, features });
@@ -88,7 +93,7 @@ function setupGuest(contents) {
     // (Authenticator's "Import QR Images" / "Import OTP URLs" open its import.html so)
     const fromInternal = contents.getURL().startsWith('tyran:');
     const ext = /^chrome-extension:\/\/[a-p]{32}\//.exec(contents.getURL())?.[0];
-    if (/^https?:/i.test(url) || (fromInternal && /^tyran:/i.test(url)) || (ext && url.startsWith(ext))) openInTab(contents, url, disposition === 'background-tab');
+    if (/^https?:/i.test(url) || (fromInternal && /^tyran:/i.test(url)) || (ext && url.startsWith(ext))) openInTab(contents, url, disposition === 'background-tab', winOpen.opened(contents, url));
     return { action: 'deny' };
   });
 

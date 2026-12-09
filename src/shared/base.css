@@ -411,6 +411,18 @@ kbd {
 .menu-item.sel {
   background: var(--hover);
 }
+.menu-item.open {
+  background: var(--hover);
+}
+/* (the arrow of one with a menu beside it: a click there opens that menu) */
+.menu-item .mi-more {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 22px;
+  margin-right: -6px;
+  color: var(--text-3);
+}
 .menu-item.danger {
   color: #d64545;
 }

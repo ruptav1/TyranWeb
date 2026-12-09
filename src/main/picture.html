@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data: blob:; connect-src data:" />
+<title>TyranWeb</title>
+<script>
+  'use strict';
+  // Lưu ảnh thành… (main/saveas.js): a picture read here as a page shows it (any type Chromium shows,
+  // an animated one frame by frame), and made into PNG, JPEG or WebP. Opened from a file, as a page
+  // there can use ImageDecoder (only secure pages can); nothing is fetched but the data given.
+  let pic = null; // { decoder } or { img, url } (SVG, and what ImageDecoder does not read), with frames, width, height
+
+  const base64 = (blob) =>
+    new Promise((ok, no) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result).split(',')[1] || '');
+      r.onerror = () => no(r.error);
+      r.readAsDataURL(blob);
+    });
+
+  function shut() {
+    if (pic?.decoder) pic.decoder.close();
+    if (pic?.url) URL.revokeObjectURL(pic.url);
+    pic = null;
+  }
+
+  // → { frames, width, height }
+  async function open(data, type) {
+    shut();
+    const blob = await (await fetch(`data:${type};base64,${data}`)).blob();
+    if (type !== 'image/svg+xml' && (await ImageDecoder.isTypeSupported(type).catch(() => false))) {
+      const decoder = new ImageDecoder({ data: await blob.arrayBuffer(), type });
+      await decoder.tracks.ready;
+      await decoder.completed.catch(() => {});
+      const first = await decoder.decode({ frameIndex: 0 });
+      pic = { decoder, frames: decoder.tracks.selectedTrack.frameCount || 1, width: first.image.displayWidth, height: first.image.displayHeight };
+      first.image.close();
+    } else {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      // (an SVG without a size of its own: drawn at 1024 pixels)
+      pic = { img, url, frames: 1, width: img.naturalWidth || 1024, height: img.naturalHeight || 1024 };
+    }
+    return { frames: pic.frames, width: pic.width, height: pic.height };
+  }
+
+  // frame i as `type` (image/png, image/jpeg, image/webp), on white when `flat` (no see-through
+  // parts: JPEG, videos): → { data (base64), ms (how long it shows; 0 for a still picture) }
+  async function frame(i, type = 'image/png', flat = false) {
+    let src = pic.img;
+    let ms = 0;
+    let done = () => {};
+    if (pic.decoder) {
+      const { image } = await pic.decoder.decode({ frameIndex: i });
+      src = image;
+      ms = (image.duration || 0) / 1000;
+      done = () => image.close();
+    }
+    const c = new OffscreenCanvas(pic.width, pic.height);
+    const g = c.getContext('2d');
+    if (flat || type === 'image/jpeg') {
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+    }
+    g.drawImage(src, 0, 0, c.width, c.height);
+    done();
+    return { data: await base64(await c.convertToBlob({ type, quality: 0.92 })), ms };
+  }
+</script>

@@ -63,8 +63,9 @@ async function boot() {
 
   const restore = init.restore;
   if (restore?.tabs?.length) {
+    const join = tabs.groupJoiner(); // (their groups as they were)
     restore.tabs.forEach((t, i) =>
-      createTab({ url: t.url, title: t.title, favicon: t.favicon, pinned: t.pinned, background: true, sleeping: i !== restore.active, index: i, history: t.history, key: t.key })
+      createTab({ url: t.url, title: t.title, favicon: t.favicon, pinned: t.pinned, background: true, sleeping: i !== restore.active, index: i, history: t.history, key: t.key, group: join(t.group) })
     );
     const target = T.list[Math.min(restore.active, T.list.length - 1)];
     if (target) tabs.activate(target.id);
@@ -124,9 +125,9 @@ function wireEvents() {
       emit('other-audio', v);
     }
   });
-  api.on('tab:open', ({ url, background, openerWcId }) => {
+  api.on('tab:open', ({ url, background, openerWcId, handle }) => {
     if (!url) return createTab();
-    createTab({ url, background, openerId: byWc(openerWcId)?.id });
+    createTab({ url, background, openerId: byWc(openerWcId)?.id, handle });
   });
   // the mouse cursor of Settings → Giao diện, in the window itself too
   const applyCursor = cursorKit(document, true);

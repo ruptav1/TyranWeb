@@ -30,6 +30,44 @@ module.exports = function devshot() {
     const pages = webContents.getAllWebContents().map((wc) => ({ pid: wc.getOSProcessId(), kind: wc.getType(), url: wc.getURL().slice(0, 70) }));
     return app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, cpu: +m.cpu.percentCPUUsage.toFixed(1), mb: Math.round(m.memory.workingSetSize / 1024), pages: pages.filter((p) => p.pid === m.pid).map((p) => `${p.kind} ${p.url}`) }));
   });
+  // mouse input sent the way the real mouse arrives (Chromium's input router, so frames of other sites
+  // in the page get it too, as webview.sendInputEvent does not do): dev:mouse(wcId, [{ type:
+  // 'mousePressed' | 'mouseMoved' | 'mouseReleased', x, y, buttons?, wait? }])
+  require('electron').ipcMain.handle('dev:mouse', async (e, wcId, events) => {
+    const wc = webContents.fromId(wcId);
+    if (!wc || wc.isDestroyed()) return 'no page';
+    const dbg = wc.debugger;
+    const own = !dbg.isAttached();
+    if (own) dbg.attach('1.3');
+    try {
+      for (const ev of events) {
+        const down = ev.type === 'mousePressed' || (ev.buttons ?? 0) > 0;
+        await dbg.sendCommand('Input.dispatchMouseEvent', { type: ev.type, x: ev.x, y: ev.y, button: down || ev.type === 'mouseReleased' ? 'left' : 'none', buttons: ev.type === 'mouseReleased' ? 0 : down ? 1 : 0, clickCount: ev.type === 'mouseMoved' ? 0 : 1 });
+        await sleep(ev.wait ?? 25);
+      }
+      return 'sent ' + events.length;
+    } finally {
+      if (own) dbg.detach();
+    }
+  });
+  // the save box answered by the test, as a person would (Lưu ảnh thành…, Lưu trang…: main/saveas.js):
+  // dev:saveAnswers([path, ...]) gives the names the next ones are answered with, in turn ('' = Hủy);
+  // dev:saveAsked() → what each of them was opened with (title, name, the types listed)
+  {
+    const { dialog, ipcMain } = require('electron');
+    const answers = [];
+    const asked = [];
+    const real = dialog.showSaveDialog.bind(dialog);
+    dialog.showSaveDialog = async (...args) => {
+      if (!answers.length) return real(...args);
+      const o = args.find((a) => a && typeof a === 'object' && !a.webContents) || {};
+      asked.push({ title: o.title, defaultPath: o.defaultPath, filters: (o.filters || []).map((f) => `${f.name} [${f.extensions.join(',')}]`) });
+      const filePath = answers.shift();
+      return filePath ? { canceled: false, filePath } : { canceled: true, filePath: '' };
+    };
+    ipcMain.handle('dev:saveAnswers', (e, list) => answers.push(...(list || []).map(String)));
+    ipcMain.handle('dev:saveAsked', () => asked);
+  }
   // TYRAN_SHOT_MARK=<file>: written when a step says so (dev:mark), for a tool outside waiting on it
   require('electron').ipcMain.handle('dev:mark', (e, text = '') => process.env.TYRAN_SHOT_MARK && fs.writeFileSync(process.env.TYRAN_SHOT_MARK, String(text)));
   let done = false;

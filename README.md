@@ -2,9 +2,15 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.91/TyranWeb-1.1.91-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.92/TyranWeb-1.1.92-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.92:
+- **Tab groups** on the tab bar: Ctrl + click picks tabs one by one, Shift + click picks a run of them (like files in File Explorer); right-click one of them → Group. A group is a single pill on the tab bar (its tabs' icons, its name, how many tabs, its colour). Press it and its tabs show in a row under the tab bar, the pill joined to that row like a folder's tab; press it again to put the row away. Right-click the pill to rename it, pick one of 9 colours, add a tab, ungroup, move the group to a new window or close it; closed groups wait in **History → Tab groups** and reopen as a group. Drag the pill to move the whole group, drop a tab on the pill to add it, drag a tab between the tab bar and the group's row to take it out or put it in. A window with several tabs dragged onto another window's tab bar becomes a group there, and links opened from a grouped tab join its group. With vertical tabs a group is a folder. Groups are kept after a restart.
+- **Several tabs at once**: the right-click menu of the picked tabs also reloads, pins, mutes, puts to sleep, moves to a new window or closes all of them.
+- **Save image / GIF / video / audio in the type you want**: the right-click item now says what is under the pointer (image, GIF, animated image, video, audio) and a click still saves it as it comes. Its arrow lists the types it can be made into: images as PNG, JPEG, WebP, GIF, AVIF, BMP, TIFF, ICO (animated ones also as MP4 / WebM or their first frame), videos as MP4, WebM, MKV, MOV, an animated GIF / WebP, or their sound alone (MP3, M4A, Opus, OGG, WAV, FLAC). **Save page as…** also makes a single MHTML file, a PDF or a picture of the whole page.
+- Fixes: pages that check the tab they opened no longer think there is an adblocker when the shield is off; puzzle captchas and canvas games can be dragged again with Fingerprinting protection on; a pinned tab moved from another window stays with the pinned tabs.
 
 New in 1.1.91:
 - **Profiles** (Settings → Hồ sơ), like Chrome's or LibreWolf's: each profile has its own sign-ins, cookies, site data, history, bookmarks, open tabs and tab groups; settings, wallpapers, extensions, downloads and notes are shared. Create, rename, delete, give a picture; TyranWeb opens in the profile used last and restarts into another when you pick it. Each profile's history, bookmarks and tabs are encrypted (AES-256-GCM with the profile's own key, wrapped with your Windows account); cookies are encrypted by Chromium. No password needed.

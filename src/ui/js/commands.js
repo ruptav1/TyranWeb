@@ -4,7 +4,7 @@ import { S } from './state.js';
 import { install } from './extensions.js';
 import * as tabs from './tabs.js';
 import { T, active, createTab } from './tabs.js';
-import { openMenu, closePopover, toast } from './menus.js';
+import { openMenu, closePopover, toast, promptText } from './menus.js';
 import { openFind } from './find.js';
 import { openPalette, setCommandSource } from './palette.js';
 import { bookmarkPopover } from './bookmarks.js';
@@ -74,7 +74,15 @@ export const COMMANDS = {
   'page.zoomOut': { icon: 'zoomOut', run: () => tabs.zoom(-1) },
   'page.zoomReset': { icon: 'search', run: () => tabs.zoom(0) },
   'page.print': { icon: 'printer', run: () => wv()?.print() },
-  'page.save': { icon: 'save', run: () => active()?.wcId && api.invoke('wc:action', active().wcId, 'savePage') },
+  'page.save': {
+    icon: 'save',
+    run: () =>
+      active()?.wcId &&
+      api
+        .invoke('wc:action', active().wcId, 'savePage')
+        .then((r) => r?.error && toast(t('Không lưu được tệp này'), { icon: 'warn' }))
+        .catch(() => toast(t('Không lưu được tệp này'), { icon: 'warn' })),
+  },
   'page.pdf': { icon: 'save', run: async () => {
     const r = active()?.wcId && (await api.invoke('wc:action', active().wcId, 'pdf'));
     if (r) toast(t('Đã lưu PDF'), { icon: 'check' });
@@ -188,6 +196,48 @@ setCommandSource(() =>
 );
 
 // ---------------------------------------------------------------- page context menu
+// Lưu ảnh… / Lưu GIF… / Lưu ảnh động… / Lưu video… / Lưu âm thanh…: named after what it is (main/
+// saveas.js mediaInfo; until it answers, after the end of its address), its arrow listing the types it
+// can be saved as (as it is first, then those it can be made into) and the save box with all of them
+const NAMES = { png: 'PNG', jpg: 'JPEG', webp: 'WebP', gif: 'GIF', avif: 'AVIF', bmp: 'BMP', tiff: 'TIFF', ico: 'ICO', svg: 'SVG', mp4: 'MP4', webm: 'WebM', mkv: 'MKV', mov: 'MOV', mp3: 'MP3', m4a: 'M4A', opus: 'Opus', ogg: 'OGG', wav: 'WAV', flac: 'FLAC' };
+const PICTURES = ['png', 'jpg', 'webp', 'gif', 'avif', 'bmp', 'tiff', 'ico'];
+const MOVIES = ['mp4', 'webm', 'mkv', 'mov'];
+const SOUNDS = ['mp3', 'm4a', 'opus', 'ogg', 'wav', 'flac'];
+
+function guessMedia(url) {
+  let ext = '';
+  try {
+    ext = /\.([a-z0-9]{2,5})$/i.exec(new URL(url).pathname)?.[1].toLowerCase() || '';
+  } catch {
+    /* (no address) */
+  }
+  const type = { jpeg: 'jpg', jpe: 'jpg', jfif: 'jpg', tif: 'tiff', m4v: 'mp4', oga: 'ogg' }[ext] || ext;
+  return { type: NAMES[type] ? type : '', moving: type === 'gif' };
+}
+
+function saveLabel(kind, info) {
+  if (kind === 'video') return t('Lưu video…');
+  if (kind === 'audio') return t('Lưu âm thanh…');
+  return info?.type === 'gif' ? t('Lưu GIF…') : info?.moving ? t('Lưu ảnh động…') : t('Lưu ảnh…');
+}
+
+// [[{ to, label }]]: groups, a line between them
+function saveTypes(kind, info, flags = {}) {
+  const src = NAMES[info?.type] ? info.type : '';
+  const not = (x) => x !== src;
+  const as = (list, fmt) => list.filter(not).map((x) => ({ to: x, label: fmt ? t(fmt, NAMES[x]) : NAMES[x] }));
+  const keep = src ? [{ to: src, label: t('{0} (giữ nguyên)', NAMES[src]) }] : [];
+  if (kind === 'image') {
+    if (!info?.moving) return [keep, as(PICTURES)];
+    return [keep, [...as(['gif', 'webp'], '{0} (ảnh động)'), ...as(['mp4', 'webm'], '{0} (video)')], as(['png', 'jpg', 'avif', 'bmp', 'tiff', 'ico'], '{0} (khung đầu)')];
+  }
+  if (kind === 'audio') return [keep, as(SOUNDS)];
+  const moving = as(['gif', 'webp'], '{0} (ảnh động)');
+  // (one that loops with no sound, as a site's "GIF" often is: as a GIF first)
+  if (flags.isLooping && flags.hasAudio === false) return [keep, moving, as(MOVIES)];
+  return [keep, as(MOVIES), moving, flags.hasAudio === false ? [] : as(SOUNDS, '{0} (chỉ âm thanh)')];
+}
+
 on('context-menu', ({ tab, params: p }) => {
   const view = tab.webview;
   if (!view) return;
@@ -197,6 +247,31 @@ on('context-menu', ({ tab, params: p }) => {
   const searchUrl = searchUrlFor(S.settings, S.engines);
   const copy = (text) => api.invoke('clipboard:write', text);
   const download = (url) => api.invoke('wc:action', tab.wcId, 'download', { url });
+  // (in the type picked in the save box: main/saveas.js)
+  const saveAs = async (url, kind, to = '') => {
+    const r = await api.invoke('wc:action', tab.wcId, 'saveMediaAs', { url, kind, to }).catch(() => ({ error: 'fetch' }));
+    if (r?.error === 'stream') toast(t('Video này phát theo từng đoạn, không lưu thẳng được'), { icon: 'warn' });
+    else if (r?.error) toast(kind === 'image' ? t('Không tải được ảnh này') : t('Không lưu được tệp này'), { icon: 'warn' });
+  };
+  // a click saves it as it comes (`quick`); its arrow, in a type picked
+  const saveItem = (url, kind, quick) => {
+    const guess = guessMedia(url);
+    const probe = api.invoke('wc:action', tab.wcId, 'mediaInfo', { url, kind }).catch(() => null);
+    return {
+      label: saveLabel(kind, guess),
+      icon: 'download',
+      run: quick,
+      later: probe.then((info) => info && { label: saveLabel(kind, info) }),
+      items: async () => {
+        // (not waited on long: a big one not fetched yet is named from its address)
+        const info = (await Promise.race([probe, new Promise((ok) => setTimeout(ok, 600))])) || guess;
+        return [
+          ...saveTypes(kind, info, p.mediaFlags).flatMap((g) => (g.length ? [...g.map((x) => ({ label: x.label, run: () => saveAs(url, kind, x.to) })), { sep: true }] : [])),
+          { label: kind === 'image' ? t('Lưu ảnh thành…') : kind === 'video' ? t('Lưu video thành…') : t('Lưu âm thanh thành…'), icon: 'save', run: () => saveAs(url, kind) },
+        ];
+      },
+    };
+  };
 
   if (p.misspelledWord) {
     for (const s of (p.dictionarySuggestions || []).slice(0, 5)) items.push({ label: s, icon: 'check', run: () => view.replaceMisspelling(s) });
@@ -220,7 +295,7 @@ on('context-menu', ({ tab, params: p }) => {
   if (p.mediaType === 'image' && p.srcURL) {
     items.push(
       { label: t('Mở ảnh trong tab mới'), icon: 'image', run: () => createTab({ url: p.srcURL, background: true }) },
-      { label: t('Lưu ảnh…'), icon: 'download', run: () => download(p.srcURL) },
+      saveItem(p.srcURL, 'image', () => download(p.srcURL)),
       { label: t('Sao chép ảnh'), icon: 'copy', run: () => api.invoke('wc:action', tab.wcId, 'copyImageAt', { x: p.x, y: p.y }) },
       { label: t('Sao chép địa chỉ ảnh'), icon: 'link', run: () => copy(p.srcURL) },
       /^https:/.test(p.srcURL)
@@ -242,7 +317,7 @@ on('context-menu', ({ tab, params: p }) => {
   if ((p.mediaType === 'video' || p.mediaType === 'audio') && p.srcURL) {
     items.push(
       p.mediaType === 'video' ? { label: t('Hình trong hình'), icon: 'pip', run: () => run('page.pip') } : null,
-      /^(https?|blob):/.test(p.srcURL) && !p.srcURL.startsWith('blob:') ? { label: p.mediaType === 'video' ? t('Lưu video…') : t('Lưu âm thanh…'), icon: 'download', run: () => download(p.srcURL) } : null,
+      /^https?:/.test(p.srcURL) ? saveItem(p.srcURL, p.mediaType, () => download(p.srcURL)) : null,
       { label: t('Sao chép địa chỉ'), icon: 'link', run: () => copy(p.srcURL) },
       { sep: true }
     );
@@ -304,15 +379,59 @@ on('newtab-menu', ({ x, y }) => {
   );
 });
 
+// a tab, or the tabs picked: into a new group, into one of this window's groups, out of theirs
+function groupItems(list) {
+  const free = list.filter((x) => !x.pinned);
+  if (!free.length) return [];
+  const ids = free.map((x) => x.id);
+  const others = T.groups.filter((g) => !free.every((x) => x.group === g.id));
+  return [
+    { label: list.length > 1 ? t('Gộp {0} tab thành nhóm', free.length) : t('Thêm vào nhóm mới'), icon: 'tabs', run: () => tabs.groupTabs(ids) },
+    others.length ? { label: t('Thêm vào nhóm'), icon: 'layers', items: others.map((g) => ({ label: g.name, dot: tabs.GROUP_COLORS[g.color], run: () => tabs.addToGroup(ids, g.id) })) } : null,
+    free.some((x) => x.group) ? { label: t('Bỏ khỏi nhóm'), icon: 'x', run: () => tabs.ungroup(ids) } : null,
+    { sep: true },
+  ];
+}
+
+// several tabs picked (Ctrl / Shift + click), one of them right-clicked: a menu for all of them
+function pickedMenu(list, at) {
+  const ids = list.map((x) => x.id);
+  const n = list.length;
+  const pinned = list.every((x) => x.pinned);
+  const muted = list.every((x) => x.muted);
+  const each = (fn) => () => {
+    for (const x of list) if (tabs.byId(x.id)) fn(x);
+    tabs.clearSelection();
+  };
+  openMenu(
+    [
+      ...groupItems(list),
+      { label: t('Tải lại {0} tab', n), icon: 'reload', run: each((x) => tabs.reload(x.id)) },
+      { label: pinned ? t('Bỏ ghim {0} tab', n) : t('Ghim {0} tab', n), icon: 'pin', run: each((x) => !!x.pinned === pinned && tabs.togglePin(x.id)) },
+      { label: muted ? t('Bật tiếng {0} tab', n) : t('Tắt tiếng {0} tab', n), icon: muted ? 'volume' : 'muted', run: each((x) => !!x.muted === muted && tabs.toggleMute(x.id)) },
+      { label: t('Cho {0} tab ngủ', n), icon: 'sleep', run: each((x) => tabs.sleepTab(x.id)) },
+      { label: t('Chuyển {0} tab sang cửa sổ mới', n), icon: 'window', run: () => tabs.toNewWindow(ids) },
+      { sep: true },
+      { label: t('Đóng {0} tab', n), icon: 'x', run: () => (tabs.clearSelection(false), tabs.closeTabs(ids)) },
+    ],
+    at
+  );
+}
+
 on('tab-menu', ({ tab, x, y }) => {
+  const picked = T.selected.has(tab.id) ? tabs.pickedTabs() : [];
+  if (picked.length > 1) return pickedMenu(picked, { x, y });
+  tabs.clearSelection();
   const i = tabs.indexOf(tab.id);
+  const group = tab.group || null; // (a new tab beside one of a group goes into it)
   const inSplit = T.split && (T.split.a === tab.id || T.split.b === tab.id);
   openMenu(
     [
-      { label: t('Tab mới bên phải'), icon: 'plus', run: () => createTab({ index: i + 1 }) },
-      { label: t('Tab ẩn danh mới bên phải'), icon: 'incognito', run: () => createTab({ index: i + 1, incognito: true }) },
-      tab.incognito ? null : { label: t('Mở lại trang này trong tab ẩn danh'), icon: 'incognito', run: () => createTab({ url: tab.url, index: i + 1, incognito: true }) },
+      { label: t('Tab mới bên phải'), icon: 'plus', run: () => createTab({ index: i + 1, group }) },
+      { label: t('Tab ẩn danh mới bên phải'), icon: 'incognito', run: () => createTab({ index: i + 1, incognito: true, group }) },
+      tab.incognito ? null : { label: t('Mở lại trang này trong tab ẩn danh'), icon: 'incognito', run: () => createTab({ url: tab.url, index: i + 1, incognito: true, group }) },
       { sep: true },
+      ...groupItems([tab]),
       { label: t('Tải lại'), icon: 'reload', run: () => tabs.reload(tab.id) },
       { label: t('Nhân đôi'), icon: 'copy', run: () => tabs.duplicate(tab.id) },
       { label: tab.pinned ? t('Bỏ ghim') : 'Ghim tab', icon: 'pin', run: () => tabs.togglePin(tab.id) },
@@ -327,6 +446,30 @@ on('tab-menu', ({ tab, x, y }) => {
       { label: t('Đóng các tab bên phải'), run: () => tabs.closeRight(tab.id) },
       { sep: true },
       { label: t('Mở lại tab vừa đóng'), icon: 'history', hint: 'Ctrl+Shift+T', disabled: !T.closed.length, run: () => tabs.reopenClosed() },
+    ],
+    { x, y }
+  );
+});
+
+// ---------------------------------------------------------------- a group's pill
+on('group-menu', ({ group: g, x, y }) => {
+  if (!g) return;
+  const ids = tabs.membersOf(g.id).map((x) => x.id);
+  const colors = h(
+    'div',
+    { class: 'menu-swatches' },
+    Object.entries(tabs.GROUP_COLORS).map(([name, hex]) => h('button', { class: `swatch${g.color === name ? ' on' : ''}`, style: { background: hex }, onclick: () => (tabs.recolorGroup(g.id, name), closePopover()) }))
+  );
+  openMenu(
+    [
+      { custom: colors },
+      { sep: true },
+      { label: t('Đổi tên nhóm…'), icon: 'edit', run: async () => tabs.renameGroup(g.id, await promptText({ title: t('Tên nhóm'), value: g.name }, { x, y })) },
+      { label: t('Tab mới trong nhóm'), icon: 'plus', run: () => createTab({ group: g.id }) },
+      { label: t('Tách nhóm'), icon: 'layers', run: () => tabs.dissolveGroup(g.id) },
+      { label: t('Chuyển nhóm sang cửa sổ mới'), icon: 'window', run: () => tabs.toNewWindow(ids) },
+      { sep: true },
+      { label: t('Đóng nhóm'), icon: 'x', run: () => tabs.closeGroup(g.id) },
     ],
     { x, y }
   );

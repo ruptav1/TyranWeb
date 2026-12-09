@@ -99,7 +99,8 @@ export async function shieldPopover(anchor) {
     item(t('Chống lấy dấu vân tay'), t('Canvas, WebGL, âm thanh và số nhân CPU bị làm nhiễu'), offWhy(p.fingerprint)),
     item(t('Chặn cookie bên thứ ba'), '', offWhy(p.blockThirdPartyCookies)),
     item(t('Bỏ tham số theo dõi trong link'), t('fbclid, gclid… và trang chuyển hướng theo dõi'), offWhy(p.stripParams || p.debounce)),
-    item(t('Ẩn bảng hỏi cookie'), '', offWhy(p.cookieNotices))
+    item(t('Ẩn bảng hỏi cookie'), '', offWhy(p.cookieNotices)),
+    item(t('Chặn tab tự nhảy'), '', offWhy(p.popupGuard !== false))
   );
   const settingsBtn = h('button', { class: 'btn small', text: t('Cài đặt Shields') });
   settingsBtn.addEventListener('click', () => {

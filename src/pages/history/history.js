@@ -529,7 +529,10 @@ function lockPrivate() {
 }
 
 // ---- Nhóm tab: each window closed (or open when TyranWeb quit), its time, its tabs' icons and how
-// many; pressed, its tabs show (each opens in a tab); reopened whole as a window
+// many; pressed, its tabs show (each opens in a tab); reopened whole as a window. A group of tabs
+// closed (Đóng nhóm) with its name and colour, reopened as a group in the window used last.
+// (the colours of tab groups: ui/js/tabs.js GROUP_COLORS)
+const GROUP_COLORS = { blue: '#4c8bf5', red: '#e5534b', yellow: '#d6a312', green: '#2da44e', pink: '#e86aa6', purple: '#9b6cf0', cyan: '#1fb6c9', orange: '#f0883e', grey: '#8b949e' };
 async function loadGroups() {
   const groups = await api.invoke('winhistory:list').catch(() => []);
   const q = text.toLowerCase();
@@ -545,10 +548,12 @@ async function loadGroups() {
     }
     const hosts = [...new Set(g.tabs.map((x) => hostOf(x.url)).filter(Boolean))].slice(0, 4).join(' · ');
     const row = h('div', { class: 'list-item group-row', title: g.tabs.map((x) => x.title || x.url).join('\n') });
+    const named = g.group ? `<span class="group-dot" style="background:${GROUP_COLORS[g.group.color] || GROUP_COLORS.grey}"></span>${esc(g.group.name)} · ` : '';
+    const reopen = g.group ? `<button class="icon-btn" data-act="open" title="${t('Mở lại nhóm')}">${icon('tabs', 15)}</button>` : `<button class="icon-btn" data-act="open" title="${t('Mở lại cửa sổ')}">${icon('window', 15)}</button>`;
     row.innerHTML = `<span class="time">${clock(g.at)}</span>
       <span class="group-icons">${g.tabs.slice(0, 10).map((x) => faviconHtml(x.favicon, x.title, x.url)).join('')}</span>
-      <span class="li-text"><span class="li-title">${esc(t('{0} tab', g.tabs.length))} · ${esc(g.tabs[g.active]?.title || g.tabs[0].title || g.tabs[0].url)}</span><span class="li-sub">${esc(hosts)}</span></span>
-      <span class="li-actions"><button class="icon-btn" data-act="open" title="${t('Mở lại cửa sổ')}">${icon('window', 15)}</button><button class="icon-btn" data-act="del" title="${t('Xóa khỏi lịch sử')}">${icon('trash', 15)}</button></span>`;
+      <span class="li-text"><span class="li-title">${named}${esc(t('{0} tab', g.tabs.length))} · ${esc(g.tabs[g.active]?.title || g.tabs[0].title || g.tabs[0].url)}</span><span class="li-sub">${esc(hosts)}</span></span>
+      <span class="li-actions">${reopen}<button class="icon-btn" data-act="del" title="${t('Xóa khỏi lịch sử')}">${icon('trash', 15)}</button></span>`;
     const inside = h('div', { class: 'group-tabs', hidden: true });
     for (const x of tabs) {
       const item = h('div', { class: 'list-item', title: x.url });

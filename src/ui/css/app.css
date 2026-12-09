@@ -627,6 +627,231 @@ body.lobby #app {
   -webkit-app-region: no-drag;
 }
 
+/* ------------------------------------------------------------ tab groups (tabs.js) */
+/* a group's pill on the strip: its colour, the icons of its first tabs, its name and how many tabs it
+   has. While its row is open (under the top bar) the pill reaches down into that row, in the row's
+   colour, with curved corners where they meet, like a folder's tab */
+.tab-group,
+#groupbar,
+.group-tabs {
+  --gp: color-mix(in srgb, var(--gc, #8b949e) 17%, var(--surface-3));
+}
+#app[data-chrome='clear'] .tab-group,
+#app[data-chrome='clear'] #groupbar,
+#app[data-chrome='clear'] .group-tabs {
+  --gp: color-mix(in srgb, var(--gc, #8b949e) 20%, var(--island-strong));
+}
+.tab-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  max-width: 210px;
+  height: var(--tab-h);
+  padding: 0 8px 0 7px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--gc, #8b949e) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gc, #8b949e) 40%, transparent);
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  -webkit-app-region: no-drag;
+  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.tab-group,
+.tab-group * {
+  -webkit-user-drag: none;
+}
+.tab-group:hover {
+  background: color-mix(in srgb, var(--gc, #8b949e) 22%, transparent);
+}
+#app[data-chrome='clear'] .tab-group {
+  background: color-mix(in srgb, var(--gc, #8b949e) 18%, var(--island));
+  backdrop-filter: blur(var(--island-blur)) saturate(1.3);
+  box-shadow: inset 0 1px 0 var(--liquid-rim), inset 0 0 0 1px color-mix(in srgb, var(--gc, #8b949e) 45%, transparent), 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+/* (the tab shown is in it, its row closed) */
+.tab-group.active:not(.open),
+#app[data-chrome='clear'] .tab-group.active:not(.open) {
+  box-shadow: inset 0 0 0 1.5px var(--gc, #8b949e), 0 1px 3px var(--shadow-color);
+}
+.tg-chev {
+  display: none;
+}
+.tg-icons {
+  display: flex;
+  flex: none;
+}
+.tg-icon {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--gc, #8b949e) 55%, var(--surface-3));
+}
+.tg-icon + .tg-icon {
+  margin-left: -6px;
+}
+.tg-icon > .favicon,
+.tg-icon > img {
+  width: 13px;
+  height: 13px;
+}
+.tg-icon > .letter-icon {
+  width: 13px;
+  height: 13px;
+  font-size: 8.5px;
+  line-height: 13px;
+}
+.tg-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.tg-audio {
+  display: grid;
+  flex: none;
+  color: var(--accent);
+}
+.tg-audio[hidden] {
+  display: none;
+}
+.tg-count {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--gc, #8b949e);
+  color: #fff;
+  font-size: 0.76em;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+#tabstrip:not(.vertical).narrow .tg-name {
+  display: none;
+}
+#tabstrip:not(.vertical) .tab-group.open,
+#app[data-chrome='clear'] #tabstrip:not(.vertical) .tab-group.open {
+  align-self: flex-end;
+  height: calc((var(--topbar-real-h, var(--topbar-h)) + var(--tab-h)) / 2);
+  padding-bottom: calc((var(--topbar-real-h, var(--topbar-h)) - var(--tab-h)) / 2);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--gp);
+  box-shadow: none;
+}
+#tabstrip:not(.vertical) .tab-group.open::before,
+#tabstrip:not(.vertical) .tab-group.open::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+}
+#tabstrip:not(.vertical) .tab-group.open::before {
+  left: -8px;
+  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--gp) 8px);
+}
+#tabstrip:not(.vertical) .tab-group.open::after {
+  right: -8px;
+  background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--gp) 8px);
+}
+/* the open group's row: its tabs a little lower than the strip's, and a new tab in it */
+#groupbar {
+  padding: 0 6px 5px;
+  -webkit-app-region: no-drag;
+}
+#groupbar[hidden] {
+  display: none;
+}
+.group-panel {
+  display: flex;
+  align-items: center;
+  height: calc(var(--tab-h) + 6px);
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--gp);
+}
+#app[data-chrome='clear'] .group-panel,
+#app[data-chrome='clear'] #tabstrip:not(.vertical) .tab-group.open {
+  backdrop-filter: blur(var(--island-blur)) saturate(1.3);
+}
+.group-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.group-tabs::-webkit-scrollbar {
+  display: none;
+}
+#groupbar .tab {
+  width: 200px;
+  height: calc(var(--tab-h) - 4px);
+}
+#app[data-chrome='clear'] #groupbar .tab:not(:hover):not(.active) {
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.group-new {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+/* tabs picked (Ctrl / Shift + click), for the menu of them all */
+#app .tab.selected:not(.active) {
+  background: rgba(var(--accent-rgb), 0.12);
+  box-shadow: inset 0 0 0 1.5px rgba(var(--accent-rgb), 0.55);
+}
+#app .tab.selected.active {
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 1px 3px var(--shadow-color);
+}
+/* dragging: a pill like a tab; held over the middle of a pill, a tab goes into its group */
+#tabstrip.tab-drag .tab-group,
+#groupbar.tab-drag .tab {
+  transition: transform 170ms var(--ease), background var(--dur) var(--ease);
+}
+#tabstrip.tab-drag .tab-group.dragging,
+#groupbar.tab-drag .tab.dragging {
+  z-index: 3;
+  transition: none;
+  cursor: grabbing;
+  box-shadow: 0 6px 18px var(--shadow-color), 0 0 0 1px var(--line);
+}
+#groupbar.tab-drag .tab:not(.dragging):hover {
+  background: transparent;
+}
+.tab-group.torn {
+  opacity: 0.3;
+}
+.tab-group.drop-into,
+#app[data-chrome='clear'] .tab-group.drop-into {
+  background: color-mix(in srgb, var(--gc, #8b949e) 34%, transparent);
+  box-shadow: inset 0 0 0 2px var(--gc, #8b949e);
+}
+.tab-group.drop-before {
+  box-shadow: -3px 0 0 var(--accent);
+}
+.tab-group.drop-after {
+  box-shadow: 3px 0 0 var(--accent);
+}
+.tab-ghost.tab-group {
+  height: var(--tab-h);
+}
+
 .spinner {
   display: block;
   width: 14px;
@@ -754,6 +979,82 @@ body.lobby #app {
 }
 .vtabs-collapsed #tabstrip.vertical .tabs-scroll {
   padding: 2px 7px 10px;
+}
+/* a group in vertical tabs: a folder, its tabs under it while it is open (one open at a time) */
+#tabstrip.vertical .tab-group {
+  flex: none;
+  max-width: none;
+  height: calc(var(--tab-h) + 4px);
+  padding: 0 9px 0 6px;
+}
+#tabstrip.vertical .tg-chev {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  color: var(--text-3);
+  transition: transform var(--dur) var(--ease);
+}
+#tabstrip.vertical .tab-group.open .tg-chev {
+  transform: rotate(90deg);
+}
+#tabstrip.vertical .tg-name {
+  flex: 1;
+}
+#tabstrip.vertical .tab-group.open,
+#app[data-chrome='clear'] #tabstrip.vertical .tab-group.open {
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--gp);
+  box-shadow: none;
+}
+#tabstrip.vertical .group-tabs {
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  height: auto;
+  margin-top: -2px;
+  padding: 3px 4px 5px 12px;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--gp);
+  overflow: visible;
+}
+#app[data-chrome='clear'] #tabstrip.vertical .group-tabs {
+  backdrop-filter: blur(var(--island-blur)) saturate(1.3);
+}
+#tabstrip.vertical .group-tabs .tab {
+  height: calc(var(--tab-h) + 2px);
+}
+#tabstrip.vertical .group-new {
+  align-self: flex-start;
+}
+#tabstrip.vertical .tab-group.drop-before {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+#tabstrip.vertical .tab-group.drop-after {
+  box-shadow: 0 3px 0 var(--accent);
+}
+#tabstrip.vertical.tab-drag .group-tabs .tab {
+  transition: transform 170ms var(--ease), background var(--dur) var(--ease);
+}
+#tabstrip.vertical.tab-drag .group-tabs .tab.dragging {
+  transition: none;
+}
+.vtabs-collapsed #tabstrip.vertical .tab-group {
+  justify-content: center;
+  padding: 0;
+}
+.vtabs-collapsed #tabstrip.vertical .tg-chev,
+.vtabs-collapsed #tabstrip.vertical .tg-name,
+.vtabs-collapsed #tabstrip.vertical .tg-audio,
+.vtabs-collapsed #tabstrip.vertical .tg-count {
+  display: none;
+}
+.vtabs-collapsed #tabstrip.vertical .group-tabs {
+  padding: 3px 2px 5px;
+}
+.vtabs-collapsed #tabstrip.vertical .group-new {
+  align-self: center;
 }
 
 /* ------------------------------------------------------------ toolbar */
@@ -1602,11 +1903,41 @@ span.app-ico {
 .menu:focus {
   outline: none;
 }
+.menu-sub > .menu {
+  min-width: 180px;
+}
 .mi-icon {
   display: grid;
   place-items: center;
   width: 16px;
   color: var(--text-2);
+}
+.mi-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+/* a group's colours, in its pill's menu */
+.menu-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 7px 10px 5px;
+}
+.menu-swatches .swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.menu-swatches .swatch:hover {
+  transform: scale(1.12);
+}
+.menu-swatches .swatch.on {
+  box-shadow: 0 0 0 2px var(--surface-3), 0 0 0 4px var(--text-2);
 }
 .menu-zoom {
   display: flex;
