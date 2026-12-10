@@ -1,4 +1,4 @@
-TyranWeb 1.1.92 — trình duyệt anime (Windows 10/11, 64-bit)
+TyranWeb 1.1.93 — trình duyệt anime (Windows 10/11, 64-bit)
 ==========================================================
 
 CÁCH CHẠY
@@ -154,8 +154,9 @@ GHI CHÚ
   hoặc thanh tab để mở, hoặc ra thư mục để chép.
 - Tab vừa đóng: Ctrl+Shift+T mở lại cùng các trang trước / sau và chỗ đang cuộn tới, cả sau khi
   tắt app. Tab mở lại khi khởi động và tab ngủ cũng giữ các trang đó.
-- Lần đầu mở, hình nền là video Azusa (Racing) (Blue Archive, đi kèm app) với nhạc nền "Oriental
-  Drop" (phát từ YouTube Music ở bảng Nhạc nền của thanh bên).
+- Lần đầu mở, hình nền là video Sakura (Arcana: Fortune Mate) (NIKKE, đi kèm app), không có nhạc
+  nền. Video Azusa (Racing) (Blue Archive) cũng đi kèm, chọn nó thì có nhạc nền "Oriental Drop"
+  (phát từ YouTube Music ở bảng Nhạc nền của thanh bên).
 - Nhạc nền dừng hẳn khi một tab hay một ứng dụng khác phát tiếng, và chỉ phát lại khi bạn bật lại
   (bấm vào thanh nhạc dưới hình nền, đang hiện dấu ▶; nút phát ở bảng Nhạc nền của thanh bên; hoặc
   Cài đặt → Hình nền → Nhạc nền). Khi nhạc đang phát, bấm vào thanh nhạc để mở bảng Nhạc nền.
@@ -238,8 +239,9 @@ BẢN QUYỀN
 - Nhân vật và giọng nói GODDESS OF VICTORY: NIKKE © SHIFT UP; Azur Lane © Manjuu / Yongshi /
   Yostar; Project SEKAI COLORFUL STAGE! © SEGA / Colorful Palette / Crypton Future Media.
   TyranWeb không đóng gói chúng; chúng chỉ được tải về máy khi bạn bấm Tải về.
-- Các hình nền anime đi kèm thuộc về tác giả / nhà sản xuất của chúng; video Azusa (Racing) lấy từ
-  MotionBGs (motionbgs.com/azusa-racing).
+- Các hình nền anime đi kèm thuộc về tác giả / nhà sản xuất của chúng; video Sakura (Arcana: Fortune
+  Mate) lấy từ MoeWalls (moewalls.com/anime/arcana-fortune-mate-sakura-nikke-live-wallpaper), video
+  Azusa (Racing) lấy từ MotionBGs (motionbgs.com/azusa-racing).
 - Dự án cá nhân, phi thương mại.
 - TyranWeb dùng giấy phép GNU AGPL-3.0 (LICENSE.txt), vì có dùng code của ba-archive
   (github.com/ba-archive/blue-archive, AGPL-3.0). Mã nguồn: https://github.com/ruptav1/TyranWeb Thư viện gsap (GreenSock) theo giấy phép miễn phí

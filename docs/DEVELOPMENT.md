@@ -114,7 +114,7 @@ Vào **Cài đặt** (`Ctrl+,`). Mọi thay đổi có hiệu lực ngay:
 - **Chất liệu**: kính mờ, đặc hoặc trong suốt; chỉnh độ đục, lớp làm rõ chữ, độ mờ kính, bo góc, mật độ, kiểu tab (viên, phẳng, gạch chân); phông chữ giao diện (thêm được phông của bạn), cỡ chữ; con trỏ chuột tùy chỉnh.
 - **Hình nền** (Ảnh, Video, Web động, Màu trơn, Gradient, Mica, Acrylic, Trong suốt, Nền desktop):
   - **25 ảnh 4K gốc** có sẵn, ảnh của bạn, hoặc tìm trong **thư viện Wallhaven** (mặc định chỉ hiện ảnh từ 4K trở lên); trình chiếu tự đổi ảnh.
-  - **Video** (.mp4/.webm, tới 4K60) từ máy, từ link, hoặc từ **Cửa hàng hình nền video** (`tyran://store`: MoeWalls, MotionBGs, WallpaperWaifu); chỉnh tốc độ phát. Mặc định là video Azusa của Blue Archive.
+  - **Video** (.mp4/.webm, tới 4K60) từ máy, từ link, hoặc từ **Cửa hàng hình nền video** (`tyran://store`: MoeWalls, MotionBGs, WallpaperWaifu); chỉnh tốc độ phát. Mặc định là video Sakura (Arcana: Fortune Mate) của NIKKE, không nhạc; video Azusa (Racing) của Blue Archive cũng đi kèm, có nhạc "Oriental Drop" khi chọn (`assets/wallpapers/videos/videos.json`, `src/main/defaults.js`).
   - **Nền web động**: sảnh **Blue Archive** (Memorial Lobby của từng học sinh và sảnh thường ở văn phòng Schale, có giọng nói, xoa đầu và nhìn theo chuột), nhân vật Live2D **Project SEKAI**, một trang web bất kỳ, gói nền web (của Wallpaper Engine, Lively hoặc tự làm), hoặc tìm nền web trên GitHub.
   - **Nhạc nền**: nhạc sảnh Blue Archive, nhạc riêng của hình nền, link YouTube Music; tự dừng khi có âm thanh khác (trong tab hoặc chương trình khác).
   - Chỉnh độ dịu, độ mờ, độ bão hòa, căn hình. Video và nền web tự tạm dừng khi bạn không dùng TyranWeb, hoặc chỉ chạy ở trang Tab mới.

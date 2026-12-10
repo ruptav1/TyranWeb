@@ -54,10 +54,11 @@ const SETTINGS = {
     customCSS: '',
   },
   wallpaper: {
-    // (a first start: Azusa (Racing), the video that comes with TyranWeb, with "Oriental Drop" as its music)
+    // (a first start: Sakura (Arcana: Fortune Mate), one of the videos that come with TyranWeb, with no
+    // music; Azusa (Racing), the other one, keeps "Oriental Drop" as its music when picked)
     type: 'video', // image | video | web | color | gradient | mica | acrylic | transparent
     image: 'tyran://assets/wallpapers/clannad-nagisa-sakura.jpg',
-    video: 'tyran://assets/wallpapers/videos/azusa-racing.mp4',
+    video: 'tyran://assets/wallpapers/videos/arcana-fortune-mate-sakura.mp4',
     videoRate: 1,
     motion: 'focus', // when video/web backgrounds animate: always | focus | newtab
     // volume: the lobby's overall level; musicVolume / voiceVolume: its song and its voices, on top of it

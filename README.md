@@ -2,9 +2,12 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.92/TyranWeb-1.1.92-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.93/TyranWeb-1.1.93-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.93:
+- **New default wallpaper**: a fresh install opens on the Sakura (Arcana: Fortune Mate) video from NIKKE (MoeWalls, 4K60), with no music. The Azusa (Racing) video still comes with TyranWeb (Settings → Wallpaper → Video) and plays "Oriental Drop" when picked. Wallpapers already set are not changed.
 
 New in 1.1.92:
 - **Tab groups** on the tab bar: Ctrl + click picks tabs one by one, Shift + click picks a run of them (like files in File Explorer); right-click one of them → Group. A group is a single pill on the tab bar (its tabs' icons, its name, how many tabs, its colour). Press it and its tabs show in a row under the tab bar, the pill joined to that row like a folder's tab; press it again to put the row away. Right-click the pill to rename it, pick one of 9 colours, add a tab, ungroup, move the group to a new window or close it; closed groups wait in **History → Tab groups** and reopen as a group. Drag the pill to move the whole group, drop a tab on the pill to add it, drag a tab between the tab bar and the group's row to take it out or put it in. A window with several tabs dragged onto another window's tab bar becomes a group there, and links opened from a grouped tab join its group. With vertical tabs a group is a folder. Groups are kept after a restart.
