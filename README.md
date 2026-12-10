@@ -2,9 +2,13 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.93/TyranWeb-1.1.93-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.94/TyranWeb-1.1.94-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.94:
+- **A switch for each protection, site by site**: the shield in the address bar now has a switch on every row (ads and trackers, HTTPS-only, fingerprinting protection, third-party cookies, tracking links, cookie notices, tab-jump guard). Each one turns that protection on or off for the site you are on only; other sites keep following Settings. Putting a switch back to what Settings says drops the site's own choice, and the site's main switch still turns everything off there.
+- Fix: the right-click menu on a page opens at the pointer again, instead of lower down by the height of the bars above the page.
 
 New in 1.1.93:
 - **New default wallpaper**: a fresh install opens on the Sakura (Arcana: Fortune Mate) video from NIKKE (MoeWalls, 4K60), with no music. The Azusa (Racing) video still comes with TyranWeb (Settings → Wallpaper → Video) and plays "Oriental Drop" when picked. Wallpapers already set are not changed.

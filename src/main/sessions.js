@@ -344,7 +344,7 @@ function setupSession(ses, isPrivate) {
   } catch {
     /* spellchecker unavailable */
   }
-  if (data.settings.data.privacy.adblock) adblock.setEnabled(ses, true);
+  if (require('./siteshields').needed('ads')) adblock.setEnabled(ses, true); // (in Settings, or for a site: the shield)
   require('./sniffer').watch(ses); // (Truy tìm video)
   return ses;
 }
@@ -371,7 +371,7 @@ function init(broadcastFn) {
   browsing = setupSession(session.fromPartition(PARTITION), false);
   privateSes = setupSession(session.fromPartition(PRIVATE_PARTITION), true);
   wallpaperSes = setupWallpaperSession(session.fromPartition(WALLPAPER_PARTITION));
-  adblock.setNotices(!!data.settings.data.privacy.cookieNotices).catch(() => {});
+  adblock.setNotices(require('./siteshields').needed('notices')).catch(() => {});
   // Incognito tabs can sit in ordinary windows too: once nothing uses the private session any more
   // (its last tab or window closed), whatever it kept is wiped.
   app.on('web-contents-created', (e, wc) => {

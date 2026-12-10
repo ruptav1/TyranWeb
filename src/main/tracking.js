@@ -142,6 +142,8 @@ function fromPage(d) {
   }
 }
 const off = (url) => !!url && require('./adblock').isOff(url); // (the shield turned off for that site)
+// (the shield's switch for the links, Bỏ tham số theo dõi trong link, on a site: siteshields.js)
+const shields = () => require('./siteshields');
 const navigation = (d) => d.resourceType === 'mainFrame' && (!d.method || d.method === 'GET');
 
 // ---------------------------------------------------------------- query filter
@@ -185,6 +187,7 @@ function paramsStep(d, cb) {
   const from = fromPage(d);
   // (a site's own links keep what the site put in them, as in Brave)
   if ((from && siteOf(from, true) === siteOf(d.url, true)) || off(d.url) || off(from)) return cb({});
+  if (!shields().link('params', from, d.url, !!data.settings.data.privacy.stripParams)) return cb({});
   const clean = stripParams(d.url);
   cb(clean && clean !== d.url ? { redirectURL: clean } : {});
 }
@@ -278,8 +281,11 @@ function debounce(url, { trackers, amp }) {
 function debounceStep(d, cb) {
   if (!navigation(d)) return cb({});
   const p = data.settings.data.privacy;
-  const to = debounce(d.url, { trackers: !!p.debounce, amp: !!p.deAmp });
-  if (!to || off(to) || off(fromPage(d))) return cb({});
+  const from = fromPage(d);
+  const trackers = shields().link('params', from, d.url, !!p.debounce);
+  if (!trackers && !p.deAmp) return cb({});
+  const to = debounce(d.url, { trackers, amp: !!p.deAmp });
+  if (!to || off(to) || off(from) || shields().own('params', to) === false) return cb({});
   cb({ redirectURL: to });
 }
 

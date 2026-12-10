@@ -81,10 +81,10 @@ TYRAN_PROFILE=<thư mục> TYRAN_SHOT=out.png TYRAN_SHOT_JS="bước 1||bước 
 ## Quyền riêng tư
 
 - **Chặn quảng cáo và trình theo dõi**, chọn một trong ba bộ lọc: Ghostery (mặc định), Ghostery với danh sách của Brave, hoặc adblock-rust của Brave (build ngay trên máy lần đầu chọn: tải khoảng 400 MB, mất vài phút).
-- **Khiên trên thanh địa chỉ**: số mục bị chặn và các lớp bảo vệ đang chạy trên trang; tắt toàn bộ bảo vệ cho riêng một trang.
+- **Khiên trên thanh địa chỉ**: số mục bị chặn và các lớp bảo vệ đang chạy trên trang; tắt toàn bộ bảo vệ cho riêng một trang, hoặc bật/tắt từng lớp bảo vệ cho riêng trang đó bằng công tắc của nó (các trang khác vẫn theo Cài đặt; `privacy.siteShields`, `src/main/siteshields.js`).
 - **Chống theo dõi** (như Brave, bật sẵn): xóa tham số theo dõi khỏi liên kết, bỏ qua trang chuyển hướng theo dõi, mở trang gốc thay cho AMP, chặn thông báo cookie, chống nhận dạng trình duyệt (canvas, WebGL, âm thanh…), chỉ báo một ngôn ngữ, chống lộ IP qua WebRTC.
 - Chặn cookie bên thứ ba, chỉ dùng HTTPS, gửi “Không theo dõi” / GPC, xóa dữ liệu khi thoát.
-- **Chặn tab tự nhảy**: trang tự mở tab mà bạn không bấm thì tab đó được giữ lại trong **Lịch sử → Tab tự mở**, không tải; chặn hẳn được từng trang. Tắt khiên cho một trang thì trang đó không bị chặn tab nữa.
+- **Chặn tab tự nhảy**: trang tự mở tab mà bạn không bấm thì tab đó được giữ lại trong **Lịch sử → Tab tự mở**, không tải; chặn hẳn được từng trang. Tắt khiên, hoặc công tắc “Chặn tab tự nhảy” trong khiên, cho một trang thì trang đó không bị chặn tab nữa.
 - Tab mà trang mở bằng `window.open` thì TyranWeb tự mở thành tab của mình, nhưng vẫn trả cho trang một cửa sổ đại diện thay vì `null`: trang biết tab còn mở hay đã đóng, đóng được, đưa lên trước được, chuyển sang địa chỉ khác được (`src/main/winopen.js`, `src/preload/popups.js`). Nhờ vậy trang không tưởng nhầm là đang bị chặn quảng cáo. Tab bị giữ lại hay bị chặn thì trang vẫn nhận `null`, và `noopener` cũng cho `null`, đúng như chuẩn.
 - **Đổi vị trí (Tor)**: trang web đi qua Tor theo quốc gia chọn (chia nhiều mạch cho nhanh), file tải về đi bằng mạng của máy; áp dụng cho mọi trang hoặc chỉ các trang đã chọn.
 - **Dọn rác**: rác của TyranWeb và tệp tạm cũ của Windows, có thể tự dọn mỗi tuần.

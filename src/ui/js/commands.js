@@ -241,8 +241,9 @@ function saveTypes(kind, info, flags = {}) {
 on('context-menu', ({ tab, params: p }) => {
   const view = tab.webview;
   if (!view) return;
-  const r = view.getBoundingClientRect();
-  const at = { x: r.left + p.x, y: r.top + p.y };
+  // (Electron gives the point in the window, the page's place already counted: Sao chép ảnh and
+  // Kiểm tra phần tử take it as it comes)
+  const at = { x: p.x, y: p.y };
   const items = [];
   const searchUrl = searchUrlFor(S.settings, S.engines);
   const copy = (text) => api.invoke('clipboard:write', text);

@@ -1,4 +1,4 @@
-TyranWeb 1.1.93 — trình duyệt anime (Windows 10/11, 64-bit)
+TyranWeb 1.1.94 — trình duyệt anime (Windows 10/11, 64-bit)
 ==========================================================
 
 CÁCH CHẠY
@@ -52,8 +52,10 @@ CẦN INTERNET CHO
   của Ghostery; "Brave" dùng các danh sách Brave bật sẵn; "Brave đầy đủ" dùng đúng bộ máy
   adblock-rust của Brave, được tải và biên dịch trên máy khi chọn lần đầu (tải khoảng 400 MB,
   tạm chiếm tới 2 GB ổ đĩa, vài phút; xong chỉ giữ lại khoảng 25 MB). Không có sẵn trong file
-  zip này. Khiên trong thanh địa chỉ: số quảng cáo đã chặn trên trang, bộ lọc đang dùng, và tắt
-  bảo vệ riêng cho trang đó (các trang khác vẫn được bảo vệ).
+  zip này. Khiên trong thanh địa chỉ: số quảng cáo đã chặn trên trang, bộ lọc đang dùng, tắt
+  bảo vệ riêng cho trang đó (các trang khác vẫn được bảo vệ), và một công tắc cho từng lớp bảo vệ
+  (quảng cáo, HTTPS, chống lấy dấu vân tay, cookie bên thứ ba, link theo dõi, bảng hỏi cookie,
+  chặn tab tự nhảy) bật hay tắt riêng cho trang đó, các trang khác vẫn theo Cài đặt.
 - Chống theo dõi kiểu Brave (Cài đặt → Quyền riêng tư → Chống theo dõi, bật sẵn, tắt riêng từng
   mục được): xoá tham số theo dõi khỏi liên kết (fbclid, gclid, si của YouTube...), bỏ qua trang
   chuyển hướng theo dõi, mở trang gốc thay cho trang AMP, chặn thông báo cookie, chống nhận dạng

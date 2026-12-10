@@ -2,7 +2,8 @@
 //  - the shield: the ad blocker on the page's site. On for every site; turned off here for this
 //    site only (its list: privacy.adblockOff), the page reloaded. It names the engine really in use
 //    and counts what it blocked on the page; an engine change made in Settings is told when it
-//    takes over.
+//    takes over. Each protection has a switch of its own there, for this site only, over its
+//    setting (main/siteshields.js), the page reloaded.
 //  - VPN: Đổi vị trí (main/vpn.js, Tor), on or off for TyranWeb's pages, the country they seem to
 //    come from, their address there, a new address.
 //  - on a search engine's results page: the country its results are for (main/searchregion.js),
@@ -28,7 +29,19 @@ export function shieldState(tab) {
     /* (no page) */
   }
   const off = (S.settings.privacy.adblockOff || []).some((d) => host === d || host.endsWith('.' + d));
-  return { on: !!S.settings.privacy.adblock && !off, blocked: tab?.blocked || 0 };
+  return { on: !off && siteAds(host), blocked: tab?.blocked || 0 };
+}
+// the ads blocked on that host: the site's own switch (a subdomain's over its domain's), else Settings
+function siteAds(host) {
+  let best = '';
+  let v = !!S.settings.privacy.adblock;
+  for (const [d, o] of Object.entries(S.settings.privacy.siteShields || {})) {
+    if (typeof o?.ads === 'boolean' && d.length > best.length && (host === d || host.endsWith('.' + d))) {
+      best = d;
+      v = o.ads;
+    }
+  }
+  return v;
 }
 
 api.on('adblock:count', ({ wcId, count }) => {
@@ -50,7 +63,8 @@ api.on('adblock:engine', ({ name }) => toast(t('Đã đổi bộ lọc quảng c
 export async function shieldPopover(anchor) {
   const tab = active();
   if (!tab) return;
-  const [engine, site] = await Promise.all([api.invoke('adblock:engine').catch(() => null), api.invoke('adblock:site', tab.url).catch(() => null)]);
+  const [engine, first] = await Promise.all([api.invoke('adblock:engine').catch(() => null), api.invoke('adblock:site', tab.url).catch(() => null)]);
+  let site = first;
   const global = !!S.settings.privacy.adblock;
   const using = engine?.using || engine?.asked || S.settings.privacy.adblockEngine;
   const rows = [];
@@ -58,10 +72,11 @@ export async function shieldPopover(anchor) {
   if (site?.site) {
     const sw = h('input', { type: 'checkbox', checked: site.on });
     sw.addEventListener('change', async () => {
-      await api.invoke('adblock:site', tab.url, sw.checked);
+      const next = await api.invoke('adblock:site', tab.url, sw.checked);
       toast(t(sw.checked ? 'Đã bật bảo vệ trên {0}' : 'Đã tắt bảo vệ trên {0}', site.site), { icon: sw.checked ? 'shieldCheck' : 'shield' });
       emit('shields');
       reload(tab.id);
+      paint(next);
     });
     rows.push(h('label', { class: 'site-row' }, h('span', { text: t('Bảo vệ trên {0}', site.site) }), h('span', { class: 'switch' }, sw, h('span'))));
   }
@@ -70,21 +85,47 @@ export async function shieldPopover(anchor) {
     sw.addEventListener('change', async () => {
       await api.invoke('settings:set', { privacy: { adblock: sw.checked } });
       toast(t('Đã bật chặn quảng cáo — tải lại trang để áp dụng'), { icon: 'shield' });
+      paint(await api.invoke('adblock:site', tab.url).catch(() => null));
     });
     rows.push(h('label', { class: 'site-row' }, h('span', { text: t('Chặn quảng cáo đang tắt') }), h('span', { class: 'switch' }, sw, h('span'))));
   }
-  const on = global && site?.on !== false;
-  // What protects this page now, one row each: on (a tick), or off (a dash, dimmed, and why)
-  const p = S.settings.privacy;
-  const siteOn = site?.on !== false;
-  const offWhy = (setting) => (!setting ? t('Đang tắt trong Cài đặt') : !siteOn ? t('Đang tắt cho trang này') : '');
-  const item = (title, sub, why, box) =>
-    h(
-      'div',
-      { class: `shield-item${why ? ' off' : ''}` },
-      h('span', { class: 'shield-box', html: box ?? (why ? '—' : icon('check', 14)) }),
-      h('span', { class: 'shield-text' }, h('b', { text: title }), why || sub ? h('span', { text: why || sub }) : null)
-    );
+  // What protects this page, one row each with its switch (for this site only; the page reloaded):
+  // on (a tick, the ads' with what was blocked) or off (a dash, dimmed); all dimmed while the
+  // site's shield is off altogether
+  const parts = {};
+  const item = (key, title, sub) => {
+    const sw = h('input', { type: 'checkbox' });
+    const box = h('span', { class: 'shield-box' });
+    const row = h('label', { class: 'shield-item' }, box, h('span', { class: 'shield-text' }, h('b', { text: title }), sub ? h('span', { text: sub }) : null), h('span', { class: 'switch' }, sw, h('span')));
+    sw.addEventListener('change', async () => {
+      const items = await api.invoke('shields:set', tab.url, key, sw.checked).catch(() => null);
+      if (!items) return void (sw.checked = !sw.checked);
+      emit('shields');
+      reload(tab.id);
+      paint({ ...site, items });
+    });
+    parts[key] = { row, sw, box };
+    return row;
+  };
+  let head = null;
+  // (the switches as the site has them now)
+  function paint(now) {
+    if (now) site = now;
+    const siteOn = site?.on !== false;
+    for (const [key, { row, sw, box }] of Object.entries(parts)) {
+      const on = !!site?.items?.[key]?.on;
+      sw.checked = on;
+      sw.disabled = !siteOn || !site?.site;
+      row.classList.toggle('off', !on);
+      row.classList.toggle('muted-all', !siteOn);
+      box.innerHTML = on ? (key === 'ads' ? `<b>${tab.blocked || 0}</b>` : icon('check', 14)) : '—';
+    }
+    const on = siteOn && !!site?.items?.ads?.on;
+    if (head) {
+      head.className = `pop-head-ico ${on ? 'ok' : 'bad'}`;
+      head.innerHTML = icon(on ? 'shieldCheck' : 'shield', 18);
+    }
+  }
   let secure = false;
   try {
     secure = new URL(tab.url).protocol === 'https:';
@@ -94,13 +135,13 @@ export async function shieldPopover(anchor) {
   const list = h(
     'div',
     { class: 'shield-list' },
-    item(t('Quảng cáo và trình theo dõi đã chặn'), '', offWhy(global), global && siteOn ? `<b>${tab.blocked || 0}</b>` : null),
-    item(t('Kết nối an toàn (HTTPS)'), '', secure ? '' : t('Trang này không dùng HTTPS')),
-    item(t('Chống lấy dấu vân tay'), t('Canvas, WebGL, âm thanh và số nhân CPU bị làm nhiễu'), offWhy(p.fingerprint)),
-    item(t('Chặn cookie bên thứ ba'), '', offWhy(p.blockThirdPartyCookies)),
-    item(t('Bỏ tham số theo dõi trong link'), t('fbclid, gclid… và trang chuyển hướng theo dõi'), offWhy(p.stripParams || p.debounce)),
-    item(t('Ẩn bảng hỏi cookie'), '', offWhy(p.cookieNotices)),
-    item(t('Chặn tab tự nhảy'), '', offWhy(p.popupGuard !== false))
+    item('ads', t('Quảng cáo và trình theo dõi đã chặn'), ''),
+    item('https', t('Kết nối an toàn (HTTPS)'), secure ? '' : t('Trang này không dùng HTTPS')),
+    item('fingerprint', t('Chống lấy dấu vân tay'), t('Canvas, WebGL, âm thanh và số nhân CPU bị làm nhiễu')),
+    item('cookies', t('Chặn cookie bên thứ ba'), ''),
+    item('params', t('Bỏ tham số theo dõi trong link'), t('fbclid, gclid… và trang chuyển hướng theo dõi')),
+    item('notices', t('Ẩn bảng hỏi cookie'), ''),
+    item('popups', t('Chặn tab tự nhảy'), '')
   );
   const settingsBtn = h('button', { class: 'btn small', text: t('Cài đặt Shields') });
   settingsBtn.addEventListener('click', () => {
@@ -110,11 +151,12 @@ export async function shieldPopover(anchor) {
   const body = h(
     'div',
     { class: 'site-pop shield-pop' },
-    h('div', { class: 'pop-head' }, h('span', { class: `pop-head-ico ${on ? 'ok' : 'bad'}`, html: icon(on ? 'shieldCheck' : 'shield', 18) }), h('div', {}, h('b', { text: t('Chặn quảng cáo & theo dõi') }), h('div', { class: 'muted small', text: t(ENGINE_DESC[using] || ENGINE_DESC.ghostery) }))),
+    h('div', { class: 'pop-head' }, (head = h('span', { class: 'pop-head-ico' })), h('div', {}, h('b', { text: t('Chặn quảng cáo & theo dõi') }), h('div', { class: 'muted small', text: t(ENGINE_DESC[using] || ENGINE_DESC.ghostery) }))),
     ...rows,
     list,
     h('div', { class: 'shield-foot' }, h('span', { text: t('Trang hiển thị lỗi? Tắt Shields cho riêng trang này.') }), settingsBtn)
   );
+  paint();
   openPopover(body, anchor, { align: 'end', focus: false });
 }
 

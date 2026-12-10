@@ -9,7 +9,9 @@
 // of their own (Ghostery's, 'cookies'), whichever engine blocks the ads and whether it does, so the
 // switch works with all three; Brave's lists for the ads leave them out (brave-adblock.js).
 // Sites the user turned it off for (the shield in the address bar: privacy.adblockOff, by site
-// domain) get neither its blocking nor its hiding, on every page of theirs and in their frames.
+// domain) get neither its blocking nor its hiding, on every page of theirs and in their frames; the
+// shield's switches for the ads and for cookie notices turn either on or off for one site, over the
+// settings (siteshields.js): the engine then runs while any site wants it, and asks for each page.
 // The library's own enableBlockingInSession() registers global IPC handlers per session and so
 // cannot serve two sessions (normal + private); we wire each session ourselves instead, through the
 // sessions' shared webRequest steps (webrequest.js).
@@ -19,6 +21,7 @@ const { net, ipcMain, webContents } = require('electron');
 const data = require('./data');
 const { dir } = data;
 const brave = require('./brave-adblock');
+const shields = require('./siteshields');
 const { step } = require('./webrequest');
 
 const GHOSTERY_PRELOAD = require.resolve('@ghostery/adblocker-electron-preload', {
@@ -75,9 +78,8 @@ function isOff(url) {
   return list.some((d) => host === d || host.endsWith('.' + d));
 }
 // (the page a request is for: its own address when it is the page, else its tab's)
-function requestOff(d) {
-  if (!offList().length) return false;
-  if (d.resourceType === 'mainFrame') return isOff(d.url);
+function topOf(d) {
+  if (d.resourceType === 'mainFrame') return d.url;
   let top = '';
   try {
     top = d.frame?.top?.url || '';
@@ -88,16 +90,21 @@ function requestOff(d) {
     const wc = webContents.fromId(d.webContentsId);
     if (wc && !wc.isDestroyed()) top = wc.getURL();
   }
-  return isOff(top);
+  return top;
 }
-const senderOff = (e) => {
+// `key` ('ads' | 'notices') for that request's page (looked up only when some site is not as the rest)
+function requestWants(d, key) {
+  if (!offList().length && !shields.mixed(key)) return shields.setting(key);
+  return shields.want(key, topOf(d));
+}
+const senderUrl = (e) => {
   try {
-    return isOff(e.sender.getURL());
+    return e.sender.getURL();
   } catch {
-    return false;
+    return '';
   }
 };
-brave.setSkip(senderOff);
+brave.setSkip((e) => !shields.want('ads', senderUrl(e)));
 
 function count(wcId) {
   counts.set(wcId, (counts.get(wcId) || 0) + 1);
@@ -186,27 +193,28 @@ function activate() {
 }
 
 // ---------------------------------------------------------------- sessions
-const onBeforeRequest = (d, cb) => (current && !requestOff(d) ? current.onBeforeRequest(d, cb) : cb({}));
-const onHeadersReceived = (d, cb) => (current?.onHeadersReceived && !requestOff(d) ? current.onHeadersReceived(d, cb) : cb({}));
-const onNoticeRequest = (d, cb) => (notices && !requestOff(d) ? notices.onBeforeRequest(d, cb) : cb({}));
+const onBeforeRequest = (d, cb) => (current && requestWants(d, 'ads') ? current.onBeforeRequest(d, cb) : cb({}));
+const onHeadersReceived = (d, cb) => (current?.onHeadersReceived && requestWants(d, 'ads') ? current.onHeadersReceived(d, cb) : cb({}));
+const onNoticeRequest = (d, cb) => (notices && requestWants(d, 'notices') ? notices.onBeforeRequest(d, cb) : cb({}));
 
 // Ghostery's preload asks from the top frame only (it runs in every frame: main.js), as before;
 // both its engines answer it, the one for the ads and the one for cookie notices.
 const topFrame = (e) => !!e.senderFrame && !e.senderFrame.parent;
 const mainIn = (ses) => enabled.has(ses) && !!current?.blocker;
 const noticesIn = (ses) => noticesOn && !!notices && known.has(ses);
+// (and for the page asking: the shield's switches)
+const mainFor = (e) => mainIn(e.sender.session) && shields.want('ads', senderUrl(e));
+const noticesFor = (e) => noticesIn(e.sender.session) && shields.want('notices', senderUrl(e));
 function ipc() {
   if (ipcReady) return;
   ipcReady = true;
   ipcMain.handle('@ghostery/adblocker/inject-cosmetic-filters', (e, url, msg) => {
-    if (!topFrame(e) || senderOff(e)) return undefined;
-    const ses = e.sender.session;
-    return Promise.all([mainIn(ses) && current.blocker.onInjectCosmeticFilters(e, url, msg), noticesIn(ses) && notices.blocker.onInjectCosmeticFilters(e, url, msg)]).then(() => undefined);
+    if (!topFrame(e)) return undefined;
+    return Promise.all([mainFor(e) && current.blocker.onInjectCosmeticFilters(e, url, msg), noticesFor(e) && notices.blocker.onInjectCosmeticFilters(e, url, msg)]).then(() => undefined);
   });
   ipcMain.handle('@ghostery/adblocker/is-mutation-observer-enabled', (e) => {
-    if (!topFrame(e) || senderOff(e)) return false;
-    const ses = e.sender.session;
-    return !!((mainIn(ses) && current.blocker.config.enableMutationObserver) || (noticesIn(ses) && notices.blocker.config.enableMutationObserver));
+    if (!topFrame(e)) return false;
+    return !!((mainFor(e) && current.blocker.config.enableMutationObserver) || (noticesFor(e) && notices.blocker.config.enableMutationObserver));
   });
   brave.ipc();
 }
@@ -260,7 +268,7 @@ async function setMode(m) {
   if (enabled.size && current?.mode !== mode) await activate();
 }
 
-// Chặn thông báo cookie on or off (its lists loaded the first time)
+// Chặn thông báo cookie on or off, in Settings or for some site (its lists loaded the first time)
 async function setNotices(on) {
   noticesOn = !!on;
   if (noticesOn && !notices) notices = await loadGhostery('cookies');

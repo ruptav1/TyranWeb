@@ -9,8 +9,11 @@
 //    tab's error page (httpUrl), and its site is then allowed until TyranWeb closes.
 //  - and the steps of Brave's protections: trackers' pages skipped, tracking parameters taken off
 //    (tracking.js), one language told (fingerprint.js).
+// The address bar's shield turns the cookies', HTTPS-only's and the links' on or off for one site
+// (siteshields.js): their steps then run while Settings or any site wants them, and ask per page.
 const path = require('path');
 const { step } = require('./webrequest');
+const shields = require('./siteshields');
 // (the public-suffix list Ghostery's ad blocker brings along)
 const { getDomain } = require(require.resolve('tldts-experimental', { paths: [path.dirname(require.resolve('@ghostery/adblocker-electron'))] }));
 
@@ -34,8 +37,9 @@ function thirdParty(d) {
   } catch {
     /* gone */
   }
-  // (nor on a site the address bar's shield is off for: all of the protections are off there)
-  if (!/^https?:/i.test(top) || require('./adblock').isOff(top)) return false;
+  // (nor on a site the address bar's shield is off for, or that turned this one off; or, with it off
+  // in Settings, that did not turn it on)
+  if (!/^https?:/i.test(top) || !shields.want('cookies', top)) return false;
   const site = siteOf(top);
   return !!site && site !== siteOf(d.url);
 }
@@ -63,6 +67,16 @@ function toHttps(d, cb) {
     return cb({});
   }
   if (u.protocol !== 'http:' || local(u.hostname) || allowed.has(siteOf(d.url))) return cb({});
+  // (the page's site as the shield has it: a frame goes by the tab's page)
+  let page = d.url;
+  if (d.resourceType === 'subFrame') {
+    try {
+      page = d.webContents?.getURL() || d.url;
+    } catch {
+      /* gone */
+    }
+  }
+  if (!shields.want('https', page)) return cb({});
   u.protocol = 'https:';
   if (u.port === '80') u.port = '';
   upgraded.add(u.hostname);
@@ -71,13 +85,15 @@ function toHttps(d, cb) {
 
 // the steps a session takes now (at its setup, and when the settings change)
 function apply(ses, privacy) {
-  step(ses, 'onBeforeSendHeaders', 'cookies', privacy.blockThirdPartyCookies ? noCookieSent : null);
-  step(ses, 'onHeadersReceived', 'cookies', privacy.blockThirdPartyCookies ? noCookieKept : null);
-  step(ses, 'onBeforeRequest', 'https', privacy.httpsOnly ? toHttps : null);
+  const cookies = shields.needed('cookies', privacy);
+  step(ses, 'onBeforeSendHeaders', 'cookies', cookies ? noCookieSent : null);
+  step(ses, 'onHeadersReceived', 'cookies', cookies ? noCookieKept : null);
+  step(ses, 'onBeforeRequest', 'https', shields.needed('https', privacy) ? toHttps : null);
   const tracking = require('./tracking');
   tracking.init();
-  step(ses, 'onBeforeRequest', 'debounce', privacy.debounce || privacy.deAmp ? tracking.debounceStep : null);
-  step(ses, 'onBeforeRequest', 'params', privacy.stripParams ? tracking.paramsStep : null);
+  const links = shields.needed('params', privacy); // (a site's switch for the links: both of these)
+  step(ses, 'onBeforeRequest', 'debounce', privacy.debounce || privacy.deAmp || links ? tracking.debounceStep : null);
+  step(ses, 'onBeforeRequest', 'params', privacy.stripParams || links ? tracking.paramsStep : null);
   step(ses, 'onBeforeSendHeaders', 'lang', privacy.languages ? require('./fingerprint').langStep : null);
 }
 

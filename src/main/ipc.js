@@ -49,9 +49,12 @@ function afterSettingsChange(prev) {
   broadcast('settings:changed', s);
   if (s.wallpaper.web?.lobbyPick === 'season' && prev.wallpaper.web?.lobbyPick !== 'season') pickLobbyNow();
   if (prev.privacy.adblockEngine !== s.privacy.adblockEngine) adblock.setMode(s.privacy.adblockEngine);
-  if (prev.privacy.adblock !== s.privacy.adblock) sessions.setAdblock(s.privacy.adblock);
-  if (['blockThirdPartyCookies', 'httpsOnly', 'stripParams', 'debounce', 'deAmp', 'languages'].some((k) => prev.privacy[k] !== s.privacy[k])) sessions.setPrivacy();
-  if (prev.privacy.cookieNotices !== s.privacy.cookieNotices) adblock.setNotices(!!s.privacy.cookieNotices).catch(() => {});
+  // (the ad blocker and the cookie notices' run while Settings or any site's shield wants them)
+  const shields = require('./siteshields');
+  if (shields.needed('ads', prev.privacy) !== shields.needed('ads', s.privacy)) sessions.setAdblock(shields.needed('ads', s.privacy));
+  const perSite = JSON.stringify(prev.privacy.siteShields || {}) !== JSON.stringify(s.privacy.siteShields || {});
+  if (perSite || ['blockThirdPartyCookies', 'httpsOnly', 'stripParams', 'debounce', 'deAmp', 'languages'].some((k) => prev.privacy[k] !== s.privacy[k])) sessions.setPrivacy();
+  if (shields.needed('notices', prev.privacy) !== shields.needed('notices', s.privacy)) adblock.setNotices(shields.needed('notices', s.privacy)).catch(() => {});
   if (prev.privacy.webrtc !== s.privacy.webrtc) require('./fingerprint').refreshWebrtc();
   if (prev.wallpaper.type !== s.wallpaper.type || prev.appearance.bg !== s.appearance.bg) windows.applyBackground(s);
   onSettingsChanged(s, prev);
@@ -142,7 +145,27 @@ function register({ onSettings } = {}) {
       const list = (data.settings.data.privacy.adblockOff || []).filter((d) => d !== site);
       changeSettings({ privacy: { adblockOff: on ? list : [...list, site] } });
     }
-    return { site, on: !adblock.isOff(String(url || '')) };
+    return { site, on: !adblock.isOff(String(url || '')), items: require('./siteshields').state(String(url || '')) };
+  });
+  // one of the shield's switches for the page's site (siteshields.js): its own choice, or none when
+  // it is put back to what Settings says; the ad blocker or the cookie notices' ready before the
+  // page is loaded again
+  handle('shields:set', async (e, url, key, on) => {
+    const shields = require('./siteshields');
+    const site = adblock.siteOf(String(url || ''));
+    if (!site || !shields.KEYS.includes(key) || typeof on !== 'boolean') return null;
+    const prev = structuredClone(data.settings.data);
+    const all = (data.settings.data.privacy.siteShields ||= {});
+    const mine = { ...(all[site] || {}) };
+    delete mine[key];
+    all[site] = mine;
+    if (shields.want(key, url) !== on) mine[key] = on; // (what the site would get without a choice of its own)
+    if (!Object.keys(mine).length) delete all[site];
+    data.settings.save();
+    afterSettingsChange(prev);
+    if (key === 'ads') await sessions.setAdblock(shields.needed('ads'));
+    if (key === 'notices') await adblock.setNotices(shields.needed('notices'));
+    return shields.state(String(url || ''));
   });
   handle('i18n:get', () => require('./i18n').info());
   // NIKKE and Azur Lane, still being tried out, are opened with a password (only its SHA-256 is kept);

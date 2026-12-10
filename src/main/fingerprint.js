@@ -47,9 +47,11 @@ function ipc() {
     try {
       const p = data.settings.data.privacy;
       const key = keys.get(e.sender.session);
-      if (key && typeof top === 'string' && /^https?:/i.test(top) && !off(top) && (p.fingerprint || p.languages || p.doNotTrack || p.deAmp)) {
+      // (Chống lấy dấu vân tay as the shield has it for that site: siteshields.js)
+      const fp = typeof top === 'string' && require('./siteshields').want('fingerprint', top);
+      if (key && typeof top === 'string' && /^https?:/i.test(top) && !off(top) && (fp || p.languages || p.doNotTrack || p.deAmp)) {
         const h = crypto.createHmac('sha256', key).update(siteOf(top)).digest();
-        out = { fp: !!p.fingerprint, seed: h.readUInt32LE(0), seed2: h.readUInt32LE(4), langs: !!p.languages, gpc: !!p.doNotTrack, deamp: !!p.deAmp };
+        out = { fp, seed: h.readUInt32LE(0), seed2: h.readUInt32LE(4), langs: !!p.languages, gpc: !!p.doNotTrack, deamp: !!p.deAmp };
       }
     } catch {
       out = null;
