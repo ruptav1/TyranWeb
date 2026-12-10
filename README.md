@@ -2,9 +2,12 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.94/TyranWeb-1.1.94-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.95/TyranWeb-1.1.95-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.95:
+- **Mouse side buttons**: the back and forward buttons on the side of the mouse now go back and forward on every page, also with the pointer over a video or an embedded frame, over TyranWeb's own bars, and in the side panel's web pages. One press is one step; the keyboard's Back / Forward keys keep working.
 
 New in 1.1.94:
 - **A switch for each protection, site by site**: the shield in the address bar now has a switch on every row (ads and trackers, HTTPS-only, fingerprinting protection, third-party cookies, tracking links, cookie notices, tab-jump guard). Each one turns that protection on or off for the site you are on only; other sites keep following Settings. Putting a switch back to what Settings says drops the site's own choice, and the site's main switch still turns everything off there.

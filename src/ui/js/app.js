@@ -133,6 +133,14 @@ function wireEvents() {
   const applyCursor = cursorKit(document, true);
   api.invoke('guest:cursor').then(applyCursor, () => {});
   api.on('cursor:changed', applyCursor);
+  // the mouse's side buttons (back / forward) over the window's own bars, and Windows' app command
+  // for them and for the keyboard's Back / Forward keys (tabs.js sideNav: one press, one step)
+  window.addEventListener('mouseup', (e) => {
+    if (e.button !== 3 && e.button !== 4) return;
+    e.preventDefault();
+    tabs.sideNav(e.button === 3 ? 'back' : 'forward', 'page');
+  });
+  api.on('nav:side', (dir) => tabs.sideNav(dir, 'app'));
   api.on('win:state', (st) => {
     S.window = st;
     document.body.classList.toggle('maximized', st.maximized);

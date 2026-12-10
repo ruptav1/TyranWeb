@@ -284,6 +284,7 @@ function wire(tab, wv) {
   wv.addEventListener('ipc-message', (e) => {
     if (e.channel === 'tyran:shortcut') emit('command', { id: e.args[0], tab });
     if (e.channel === 'tyran:host') emit('host-message', { tab, ...e.args[0] });
+    if (e.channel === 'tyran:sidenav') sideNav(e.args[0], 'page', tab.id);
   });
 }
 
@@ -569,6 +570,37 @@ export function goBack(id = T.activeId) {
 export function goForward(id = T.activeId) {
   const t = ready(id);
   if (t?.webview.canGoForward()) t.webview.goForward();
+}
+
+// The mouse's side buttons: from a page (src/preload/webview.js: the tab under the pointer) or from
+// the window's own bars (app.js), and at times as Windows' app command as well (main/windows.js),
+// which keyboards' Back / Forward keys send too. One press, one step: the app command waits a moment
+// for the page's, and either is let go when the other has just done it.
+const sideSeen = { page: {}, app: {} };
+let appWait = null;
+export function sideNav(dir, from, id = T.activeId) {
+  if (dir !== 'back' && dir !== 'forward') return;
+  const go = (tid) => (dir === 'back' ? goBack(tid) : goForward(tid));
+  const now = Date.now();
+  if (from === 'app') {
+    if (now - (sideSeen.page[dir] || 0) < 500) return void (sideSeen.page[dir] = 0);
+    clearTimeout(appWait?.timer);
+    appWait = {
+      dir,
+      timer: setTimeout(() => {
+        appWait = null;
+        sideSeen.app[dir] = Date.now();
+        go(T.activeId);
+      }, 120),
+    };
+    return;
+  }
+  if (appWait?.dir === dir) {
+    clearTimeout(appWait.timer);
+    appWait = null;
+  } else if (now - (sideSeen.app[dir] || 0) < 500) return void (sideSeen.app[dir] = 0);
+  sideSeen.page[dir] = now;
+  go(id);
 }
 export function reload(id = T.activeId, hard = false) {
   const t = byId(id);

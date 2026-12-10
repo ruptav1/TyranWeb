@@ -1,8 +1,17 @@
 'use strict';
 // Preload for every tab (<webview>). Runs in an isolated world; web pages never see it.
-//  * all pages: browser shortcuts the page did not handle (mouse back/forward is app-command)
+//  * all pages: browser shortcuts the page did not handle; the mouse's side buttons (back / forward)
 //  * tyran:// pages only: the `window.tyran` bridge used by internal pages
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+// The mouse's side buttons (back and forward: buttons 4 and 5) on a page, in any of its frames: the tab
+// goes back or forward, as in Chrome, unless the page took the press for itself (preventDefault).
+// (Windows' app command for them, main/windows.js, seldom reaches the window over a page.)
+window.addEventListener('mouseup', (e) => {
+  if (!e.isTrusted || (e.button !== 3 && e.button !== 4)) return;
+  const dir = e.button === 3 ? 'back' : 'forward';
+  setTimeout(() => !e.defaultPrevented && ipcRenderer.sendToHost('tyran:sidenav', dir), 0);
+});
 
 // (the top frame only, as before: the preloads run in every frame now, for src/preload/privacy.js)
 if (window === window.top) {

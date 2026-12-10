@@ -32,7 +32,7 @@ module.exports = function devshot() {
   });
   // mouse input sent the way the real mouse arrives (Chromium's input router, so frames of other sites
   // in the page get it too, as webview.sendInputEvent does not do): dev:mouse(wcId, [{ type:
-  // 'mousePressed' | 'mouseMoved' | 'mouseReleased', x, y, buttons?, wait? }])
+  // 'mousePressed' | 'mouseMoved' | 'mouseReleased', x, y, buttons?, wait?, button?: 'back' | 'forward'... }])
   require('electron').ipcMain.handle('dev:mouse', async (e, wcId, events) => {
     const wc = webContents.fromId(wcId);
     if (!wc || wc.isDestroyed()) return 'no page';
@@ -42,7 +42,8 @@ module.exports = function devshot() {
     try {
       for (const ev of events) {
         const down = ev.type === 'mousePressed' || (ev.buttons ?? 0) > 0;
-        await dbg.sendCommand('Input.dispatchMouseEvent', { type: ev.type, x: ev.x, y: ev.y, button: down || ev.type === 'mouseReleased' ? 'left' : 'none', buttons: ev.type === 'mouseReleased' ? 0 : down ? 1 : 0, clickCount: ev.type === 'mouseMoved' ? 0 : 1 });
+        const bits = { left: 1, right: 2, middle: 4, back: 8, forward: 16 }[ev.button || 'left'];
+        await dbg.sendCommand('Input.dispatchMouseEvent', { type: ev.type, x: ev.x, y: ev.y, button: down || ev.type === 'mouseReleased' ? ev.button || 'left' : 'none', buttons: ev.type === 'mouseReleased' ? 0 : down ? bits : 0, clickCount: ev.type === 'mouseMoved' ? 0 : 1 });
         await sleep(ev.wait ?? 25);
       }
       return 'sent ' + events.length;

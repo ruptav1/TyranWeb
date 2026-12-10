@@ -417,6 +417,8 @@ function showWebPanel(id) {
     wrap = h('div', { class: 'wp-wrap' }, head, h('div', { class: 'wp-view' }, wv));
     wv.addEventListener('ipc-message', (e) => {
       if (e.channel === 'tyran:shortcut') emit('command', { id: e.args[0] });
+      // (the mouse's side buttons: back and forward in the panel)
+      if (e.channel === 'tyran:sidenav') (e.args[0] === 'back' ? wv.canGoBack() && wv.goBack() : wv.canGoForward() && wv.goForward());
     });
     webviews.set(id, wrap);
     box.append(wrap);

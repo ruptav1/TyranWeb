@@ -85,9 +85,11 @@ function createWindow({ isPrivate = false, restore = null, url = null, closed = 
   win.on('unmaximize', () => { remember(); win.webContents.send('win:state', state(win)); });
   win.on('enter-full-screen', () => win.webContents.send('win:state', state(win)));
   win.on('leave-full-screen', () => win.webContents.send('win:state', state(win)));
+  // (the keyboard's Back / Forward keys, and the mouse's side buttons when Windows sends them so:
+  // src/ui/js/tabs.js sideNav)
   win.on('app-command', (e, cmd) => {
-    if (cmd === 'browser-backward') win.webContents.send('command', { id: 'nav.back' });
-    if (cmd === 'browser-forward') win.webContents.send('command', { id: 'nav.forward' });
+    if (cmd === 'browser-backward') win.webContents.send('nav:side', 'back');
+    if (cmd === 'browser-forward') win.webContents.send('nav:side', 'forward');
   });
   win.on('focus', () => {
     const entry = windows.get(win.id);
