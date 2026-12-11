@@ -1175,7 +1175,13 @@ function wireStrip(strip) {
   // elsewhere it opens a window of its own there. All of a window's tabs take the window along instead
   // (into another window's strip as well).
   const OUT = 36; // px beyond the row's edge that take a tab out of it
+  // Past the first or the last place it goes on a little, harder and harder as if held by a spring
+  // (up to STRETCH px), rather than stopping dead; let go, it glides into its place (LAND ms).
+  const STRETCH = 48;
+  const LAND = 170;
+  const stretch = (over) => STRETCH * (1 - 1 / ((over * 0.55) / STRETCH + 1));
   let drag = null;
+  let landing = null; // { done }: a tab gliding into its place
   const along = (vertical, r) => (vertical ? r.top + r.height / 2 : r.left + r.width / 2);
   const shiftCss = (vertical, px) => (px ? (vertical ? `translateY(${px}px)` : `translateX(${px}px)`) : '');
   const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
@@ -1194,6 +1200,7 @@ function wireStrip(strip) {
   const down = (e) => {
     const el = e.target.closest('.tab, .tab-group');
     if (!el || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('.tab-close, .tab-audio')) return;
+    landing?.done(); // (the last one put in its place at once)
     dragged = false;
     drag = { id: el.dataset.id || null, gid: el.dataset.group || null, el, box: el.parentElement, pid: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, out: false, win: false };
   };
@@ -1316,9 +1323,11 @@ function wireStrip(strip) {
     const last = d.rects[d.rects.length - 1];
     const lo = d.vertical ? first.top - me.top : first.left - me.left;
     const hi = d.vertical ? last.bottom - me.bottom : last.right - me.right;
-    const moved = Math.max(lo, Math.min(hi, d.vertical ? dy : dx));
-    d.el.style.transform = shiftCss(d.vertical, moved);
-    const c = along(d.vertical, me) + moved;
+    const raw = d.vertical ? dy : dx;
+    d.el.style.transform = shiftCss(d.vertical, raw < lo ? lo - stretch(lo - raw) : raw > hi ? hi + stretch(raw - hi) : raw);
+    // (where the pointer has taken it, not where it is drawn: held at the first or last place its
+    // middle is just the end one's, and so the first and last places could not be had)
+    const c = along(d.vertical, me) + raw;
     let to = d.from;
     let into = null;
     d.group.forEach((x, j) => {
@@ -1348,12 +1357,39 @@ function wireStrip(strip) {
     d.into = into?.dataset.group || null;
     hint(into, 'drop-into');
   });
+  // (let go along its row: it glides from where it is to the place it takes, the others already
+  // there; then the strip is drawn again in its new order, which looks just the same)
+  const land = (d, then) => {
+    const me = d.rects[d.from];
+    const r = d.rects[d.to];
+    const end = d.to > d.from ? (d.vertical ? r.bottom - me.bottom : r.right - me.right) : d.to < d.from ? (d.vertical ? r.top - me.top : r.left - me.left) : 0;
+    let over = false;
+    const done = () => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      if (landing?.done === done) landing = null;
+      for (const x of d.group) x.style.transition = 'none';
+      settle(d);
+      requestAnimationFrame(() => d.group.forEach((x) => (x.style.transition = '')));
+      then();
+    };
+    d.el.style.transition = `transform ${LAND}ms var(--ease)`;
+    d.el.style.transform = shiftCss(d.vertical, end);
+    const timer = setTimeout(done, LAND + 20);
+    landing = { done };
+  };
   const finish = async (e) => {
     const d = drag;
     if (!d || e.pointerId !== d.pid) return;
     drag = null;
     if (!d.on) return;
     dragged = true;
+    if (e.type !== 'pointercancel' && !d.win && !d.out && !d.into) {
+      const { from, to } = d;
+      land(d, () => to !== from && moveTabs(d.ids, d.group[to].dataset.group || d.group[to].dataset.id, to > from));
+      return;
+    }
     // (the others back in place at once, before the strip is drawn again in its new order)
     for (const x of d.group) x.style.transition = 'none';
     const slot = d.slot;

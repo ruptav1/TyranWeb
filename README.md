@@ -2,9 +2,13 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.95/TyranWeb-1.1.95-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.96/TyranWeb-1.1.96-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.96:
+- **Smoother tab dragging**: a tab dragged past the first or last place now stretches a little further, harder and harder like a spring, instead of stopping dead, and glides into its place when let go.
+- Fix: a dragged tab can be dropped in the very first and very last place again (it stopped one short before).
 
 New in 1.1.95:
 - **Mouse side buttons**: the back and forward buttons on the side of the mouse now go back and forward on every page, also with the pointer over a video or an embedded frame, over TyranWeb's own bars, and in the side panel's web pages. One press is one step; the keyboard's Back / Forward keys keep working.
