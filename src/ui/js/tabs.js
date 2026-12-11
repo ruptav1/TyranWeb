@@ -176,6 +176,7 @@ function wire(tab, wv) {
     if (!tab.ready) {
       tab.ready = true;
       tab.history = null; // (its page has it now)
+      tab.translate = null; // (a new page process: not translated)
       tab.wcId = wv.getWebContentsId();
       if (tab.muted) wv.setAudioMuted(true);
       // (the page that opened it may close it, bring it to the front or send it elsewhere now)
@@ -205,6 +206,9 @@ function wire(tab, wv) {
     if (hostOf(e.url) !== (tab.faviconOf ?? hostOf(tab.url)) || isInternal(e.url)) tab.favicon = '';
     tab.url = e.url;
     tab.blocked = 0;
+    // (a translated tab goes on translating the pages it goes to: main/translate.js)
+    tab.pageLang = '';
+    if (!tab.translate?.on) tab.translate = null;
     tab.pane?.classList.toggle('internal', isInternal(e.url));
     syncNav(tab);
     applyZoom(tab);
@@ -285,6 +289,11 @@ function wire(tab, wv) {
     if (e.channel === 'tyran:shortcut') emit('command', { id: e.args[0], tab });
     if (e.channel === 'tyran:host') emit('host-message', { tab, ...e.args[0] });
     if (e.channel === 'tyran:sidenav') sideNav(e.args[0], 'page', tab.id);
+    // the language the page says it is in (the address bar offers to translate it: translate.js)
+    if (e.channel === 'tyran:pagelang') {
+      tab.pageLang = String(e.args[0] || '').slice(0, 35);
+      emit('translate', tab);
+    }
   });
 }
 

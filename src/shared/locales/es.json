@@ -731,7 +731,6 @@
  "Chụp màn hình trang": "Captura de la página",
  "Lưu trang thành…": "Guardar página como…",
  "In…": "Imprimir…",
- "Dịch trang sang tiếng Việt": "Traducir la página al español",
  "Xem mã nguồn trang": "Ver código fuente",
  "Kiểm tra phần tử": "Inspeccionar",
  "Tab ẩn danh mới": "Nueva pestaña privada",
@@ -1464,5 +1463,13 @@
  "Tách nhóm": "Desagrupar",
  "Chuyển nhóm sang cửa sổ mới": "Mover el grupo a una ventana nueva",
  "Đóng nhóm": "Cerrar grupo",
- "Mở lại nhóm": "Volver a abrir el grupo"
+ "Mở lại nhóm": "Volver a abrir el grupo",
+ "Dịch trang sang {0}": "Traducir página a {0}",
+ "Dịch…": "Traducir…",
+ "Dịch trang": "Traducir página",
+ "Đang dịch…": "Traduciendo…",
+ "Không dịch được trang này": "No se pudo traducir esta página",
+ "Ngôn ngữ được phát hiện": "Idioma detectado",
+ "Chọn ngôn ngữ cần dịch sang": "Elige el idioma de destino",
+ "Google Dịch": "Google Traductor"
 }

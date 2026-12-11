@@ -731,7 +731,6 @@
  "Chụp màn hình trang": "ページのスクリーンショット",
  "Lưu trang thành…": "名前を付けてページを保存…",
  "In…": "印刷…",
- "Dịch trang sang tiếng Việt": "ページを日本語に翻訳",
  "Xem mã nguồn trang": "ページのソースを表示",
  "Kiểm tra phần tử": "検証",
  "Tab ẩn danh mới": "新しいシークレットタブ",
@@ -1464,5 +1463,13 @@
  "Tách nhóm": "グループを解除",
  "Chuyển nhóm sang cửa sổ mới": "グループを新しいウィンドウに移動",
  "Đóng nhóm": "グループを閉じる",
- "Mở lại nhóm": "グループを再度開く"
+ "Mở lại nhóm": "グループを再度開く",
+ "Dịch trang sang {0}": "ページを{0}に翻訳",
+ "Dịch…": "翻訳…",
+ "Dịch trang": "ページを翻訳",
+ "Đang dịch…": "翻訳中…",
+ "Không dịch được trang này": "このページを翻訳できませんでした",
+ "Ngôn ngữ được phát hiện": "検出された言語",
+ "Chọn ngôn ngữ cần dịch sang": "翻訳先の言語を選択",
+ "Google Dịch": "Google 翻訳"
 }

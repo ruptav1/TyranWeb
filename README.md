@@ -2,9 +2,13 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.96/TyranWeb-1.1.96-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.97/TyranWeb-1.1.97-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.97:
+- **Translate pages in place, like Chrome**: right-click a page → Translate page to…, ⋯ → Translate…, or the translate button in the address bar (it shows when a page is in another language). The page is translated right where it is, in the same tab, instead of opening Google Translate in a new one, and it keeps working (videos keep playing). Text on screen is translated first, the rest as you scroll, and what the page adds later (YouTube comments, feeds) too; line breaks in comments are kept.
+- **133 languages**: the button's panel shows the page's language and the one it is translated to (click to see the original, or translate again), and finds any language Google Translate has as you type its name. The language you pick is remembered, also for Translate this on selected text. A translated tab keeps translating the pages it goes to until you ask for the original.
 
 New in 1.1.96:
 - **Smoother tab dragging**: a tab dragged past the first or last place now stretches a little further, harder and harder like a spring, instead of stopping dead, and glides into its place when let go.

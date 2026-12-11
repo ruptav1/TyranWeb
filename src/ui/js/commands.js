@@ -14,11 +14,9 @@ import { openDownloadsPopover } from './downloads.js';
 import { openManga } from './manga.js';
 import { nextWallpaper, toggleLobby, lobbyTouch, nextNikkeOutfit, nextNikkeExpression } from './wallpaper.js';
 import { focus as focusOmnibox } from './omnibox.js';
+import { translatePage, translateActive, target as translateTarget, langName } from './translate.js';
 import { icon } from 'tyran://shared/icons.js';
-import { t, LANG } from 'tyran://shared/i18n.js';
-
-// Google Translate's code for the app language
-const TL = LANG === 'pt-BR' ? 'pt' : LANG;
+import { t } from 'tyran://shared/i18n.js';
 
 const wv = () => (active()?.ready ? active().webview : null);
 
@@ -96,6 +94,7 @@ export const COMMANDS = {
   } },
   // Tải truyện tranh (manga.js): the comic chapter shown in the tab
   'manga.open': { icon: 'image', run: () => openManga(document.querySelector('.manga-chip:not([hidden])')) },
+  'page.translate': { icon: 'translate', run: () => translateActive() },
   'bookmark.toggle': { icon: 'star', run: () => bookmarkPopover(document.querySelector('.omni-star:not([hidden])')) },
   // (as in Chrome: shown on every page, or on the new tab page only)
   'bookmark.bar': { icon: 'bookmark', run: () => api.invoke('settings:set', { layout: { bookmarksBar: S.settings.layout.bookmarksBar === 'always' ? 'newtab' : 'always' } }) },
@@ -344,7 +343,7 @@ on('context-menu', ({ tab, params: p }) => {
       { label: t('Sao chép'), icon: 'copy', hint: 'Ctrl+C', run: () => view.copy() },
       { label: t('Tìm “{0}”', short), icon: 'search', run: () => createTab({ url: searchUrl.replace('%s', encodeURIComponent(sel)), openerId: tab.id }) },
       asUrl && /^https?:/.test(asUrl) ? { label: t('Đi tới {0}', short), icon: 'globe', run: () => createTab({ url: asUrl }) } : null,
-      { label: t('Dịch đoạn này'), icon: 'globe', run: () => createTab({ url: `https://translate.google.com/?sl=auto&tl=${TL}&text=${encodeURIComponent(sel)}&op=translate` }) },
+      { label: t('Dịch đoạn này'), icon: 'globe', run: () => createTab({ url: `https://translate.google.com/?sl=auto&tl=${translateTarget()}&text=${encodeURIComponent(sel)}&op=translate` }) },
       { sep: true }
     );
   }
@@ -358,7 +357,7 @@ on('context-menu', ({ tab, params: p }) => {
       { label: t('Lưu trang thành…'), icon: 'save', hint: 'Ctrl+S', run: () => run('page.save') },
       { label: t('In…'), icon: 'printer', hint: 'Ctrl+P', run: () => view.print() },
       /^https?:/.test(tab.url || '') ? { label: tab.manga >= 4 ? t('Tải cả chương truyện ({0} ảnh)…', tab.manga) : t('Tải tất cả ảnh truyện trên trang…'), icon: 'image', hint: S.shortcuts?.['manga.open']?.keys?.[0] || '', run: () => run('manga.open') } : null,
-      !isInternal(tab.url) ? { label: t('Dịch trang sang tiếng Việt'), icon: 'globe', run: () => createTab({ url: `https://translate.google.com/translate?sl=auto&tl=${TL}&u=${encodeURIComponent(tab.url)}` }) } : null,
+      /^(https?|file):/.test(tab.url || '') ? { label: t('Dịch trang sang {0}', langName(tab.translate?.on ? tab.translate.tl : translateTarget())), icon: 'translate', run: () => (tab.translate?.on ? translateActive(tab) : translatePage(tab)) } : null,
       !isInternal(tab.url) ? { label: t('Xem mã nguồn trang'), icon: 'code', hint: 'Ctrl+U', run: () => createTab({ url: 'view-source:' + tab.url }) } : null,
       { sep: true }
     );
@@ -503,6 +502,7 @@ export function openMainMenu(anchor) {
     { label: t('Chụp màn hình trang'), icon: 'camera', hint: k('page.screenshot'), run: () => run('page.screenshot') },
     { label: t('Hình trong hình (video)'), icon: 'pip', hint: k('page.pip'), run: () => run('page.pip') },
     { label: t('Tải truyện tranh trên trang…'), icon: 'image', hint: k('manga.open'), disabled: !/^https?:/.test(active()?.url || ''), run: () => run('manga.open') },
+    { label: t('Dịch…'), icon: 'translate', hint: k('page.translate'), disabled: !/^(https?|file):/.test(active()?.url || ''), run: () => run('page.translate') },
     { label: t('In…'), icon: 'printer', hint: k('page.print'), run: () => run('page.print') },
     { label: t('Lưu thành PDF…'), icon: 'save', run: () => run('page.pdf') },
     { sep: true },

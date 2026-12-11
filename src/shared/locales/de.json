@@ -731,7 +731,6 @@
  "Chụp màn hình trang": "Bildschirmfoto der Seite",
  "Lưu trang thành…": "Seite speichern unter…",
  "In…": "Drucken…",
- "Dịch trang sang tiếng Việt": "Seite ins Deutsche übersetzen",
  "Xem mã nguồn trang": "Seitenquelltext anzeigen",
  "Kiểm tra phần tử": "Untersuchen",
  "Tab ẩn danh mới": "Neuer privater Tab",
@@ -1464,5 +1463,13 @@
  "Tách nhóm": "Gruppierung aufheben",
  "Chuyển nhóm sang cửa sổ mới": "Gruppe in neues Fenster verschieben",
  "Đóng nhóm": "Gruppe schließen",
- "Mở lại nhóm": "Gruppe wieder öffnen"
+ "Mở lại nhóm": "Gruppe wieder öffnen",
+ "Dịch trang sang {0}": "Seite auf {0} übersetzen",
+ "Dịch…": "Übersetzen…",
+ "Dịch trang": "Seite übersetzen",
+ "Đang dịch…": "Wird übersetzt…",
+ "Không dịch được trang này": "Diese Seite konnte nicht übersetzt werden",
+ "Ngôn ngữ được phát hiện": "Erkannte Sprache",
+ "Chọn ngôn ngữ cần dịch sang": "Zielsprache auswählen",
+ "Google Dịch": "Google Übersetzer"
 }

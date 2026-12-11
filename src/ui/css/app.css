@@ -3665,3 +3665,137 @@ body.welcoming #app {
 .share-sound[hidden] {
   display: none;
 }
+
+/* Dịch trang: the address bar's button (blue while the page is translated, pulsing while it is
+   read) and its popover: the page's language and the one it goes to, then every language */
+.omni-translate {
+  flex: none;
+  width: calc(var(--control-h) - 4px) !important;
+  height: calc(var(--control-h) - 4px) !important;
+  border-radius: 999px !important;
+  color: var(--text-2);
+}
+.omni-translate[hidden] {
+  display: none;
+}
+.omni-translate.on {
+  color: #2f7cf6;
+}
+.omni-translate.busy svg {
+  animation: tr-pulse 1.1s ease-in-out infinite;
+}
+@keyframes tr-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.tr-pop {
+  width: 340px;
+}
+.tr-pop .pop-head-ico {
+  background: rgba(47, 124, 246, 0.14);
+  color: #2f7cf6;
+}
+.tr-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tr-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  color: var(--text-3);
+  font-size: 0.86em;
+}
+.tr-status .spinner[hidden] {
+  display: none;
+}
+.tr-pop.bad .tr-status {
+  color: #d64545;
+}
+.tr-sides {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+.tr-side {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background var(--dur), color var(--dur), box-shadow var(--dur);
+}
+.tr-side:hover {
+  color: var(--text);
+}
+.tr-side.on {
+  background: var(--surface-3);
+  color: #2f7cf6;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+.tr-search {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.tr-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 248px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.tr-lang {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-lang:hover {
+  background: var(--hover);
+}
+.tr-lang[hidden] {
+  display: none;
+}
+.tr-lang > span:first-child {
+  flex: 1;
+}
+.tr-check {
+  display: none;
+  color: #2f7cf6;
+}
+.tr-lang.on {
+  color: #2f7cf6;
+  font-weight: 600;
+}
+.tr-lang.on .tr-check {
+  display: grid;
+}

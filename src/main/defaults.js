@@ -13,6 +13,7 @@ const SETTINGS = {
     customSearchUrl: 'https://www.google.com/search?q=%s',
     searchSuggestions: true,
     searchRegion: '', // the country search results are for (main/searchregion.js); '' the engine's own choice
+    translateTo: '', // Dịch trang: the language pages are translated to (ui/js/translate.js); '' the interface's own
     askDownloadLocation: false,
     downloadDir: '',
     scanDownloads: true, // finished downloads scanned by Windows Defender (main/filescan.js)

@@ -731,7 +731,6 @@
  "Chụp màn hình trang": "网页截图",
  "Lưu trang thành…": "网页另存为…",
  "In…": "打印…",
- "Dịch trang sang tiếng Việt": "将网页翻译成中文",
  "Xem mã nguồn trang": "查看网页源代码",
  "Kiểm tra phần tử": "检查",
  "Tab ẩn danh mới": "新建无痕标签页",
@@ -1464,5 +1463,13 @@
  "Tách nhóm": "取消分组",
  "Chuyển nhóm sang cửa sổ mới": "将分组移至新窗口",
  "Đóng nhóm": "关闭分组",
- "Mở lại nhóm": "重新打开分组"
+ "Mở lại nhóm": "重新打开分组",
+ "Dịch trang sang {0}": "将页面翻译成{0}",
+ "Dịch…": "翻译…",
+ "Dịch trang": "翻译页面",
+ "Đang dịch…": "正在翻译…",
+ "Không dịch được trang này": "无法翻译此页面",
+ "Ngôn ngữ được phát hiện": "检测到的语言",
+ "Chọn ngôn ngữ cần dịch sang": "选择要翻译成的语言",
+ "Google Dịch": "Google 翻译"
 }

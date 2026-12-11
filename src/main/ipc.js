@@ -310,6 +310,11 @@ function register({ onSettings } = {}) {
   handle('downloads:drag', (e, id) => sessions.downloadDrag(e.sender, String(id || '')));
   // files dropped on the tabs (from File Explorer, or a download dragged out): their addresses
   handle('files:urls', (e, paths) => fileUrls(paths), { uiOnly: true });
+  // Dịch trang (main/translate.js): a tab translated where it is, and its original back
+  const translate = require('./translate').register(guestOf);
+  handle('translate:start', translate.start, { uiOnly: true });
+  handle('translate:stop', translate.stop, { uiOnly: true });
+  handle('translate:state', translate.state, { uiOnly: true });
   // a file dropped on a page that did not take it (preload/webview.js): it opens in that tab, any
   // others in new tabs beside it, as in Chrome
   ipcMain.handle('guest:openFiles', (e, paths) => {

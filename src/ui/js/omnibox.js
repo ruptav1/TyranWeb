@@ -6,6 +6,7 @@ import { T, active, activate, navigate, createTab } from './tabs.js';
 import { icon } from 'tyran://shared/icons.js';
 import { t } from 'tyran://shared/i18n.js';
 import { shieldPopover, vpnPopover, regionPopover, shieldState, vpnState } from './shields.js';
+import { translatePopover, offered } from './translate.js';
 import { regionName } from 'tyran://shared/regions.js';
 
 let box;
@@ -17,6 +18,7 @@ let mangaChip;
 let regionChip;
 let starBtn;
 let shieldBtn;
+let trBtn;
 let vpnBtn;
 let dropdown = null;
 let items = [];
@@ -36,8 +38,10 @@ export function buildOmnibox() {
   starBtn = h('button', { class: 'omni-star icon-btn', title: t('Thêm dấu trang (Ctrl+D)'), html: icon('star', 16) });
   // (the ad blocker on this site, and the VPN: shields.js)
   shieldBtn = h('button', { class: 'omni-shield icon-btn' });
+  // Dịch trang (translate.js)
+  trBtn = h('button', { class: 'omni-translate icon-btn', html: icon('translate', 16) });
   vpnBtn = h('button', { class: 'omni-vpn', text: 'VPN', title: t('Đổi vị trí · Tor') });
-  box = h('div', { class: 'omnibox' }, siteBtn, h('div', { class: 'omni-field' }, input, display), regionChip, mangaChip, zoomBadge, shieldBtn, vpnBtn, starBtn);
+  box = h('div', { class: 'omnibox' }, siteBtn, h('div', { class: 'omni-field' }, input, display), regionChip, mangaChip, zoomBadge, trBtn, shieldBtn, vpnBtn, starBtn);
 
   input.addEventListener('focus', () => {
     box.classList.add('focused');
@@ -72,6 +76,7 @@ export function buildOmnibox() {
   starBtn.addEventListener('click', () => emit('bookmark-popover', starBtn));
   siteBtn.addEventListener('click', () => emit('site-info', siteBtn));
   shieldBtn.addEventListener('click', () => shieldPopover(shieldBtn));
+  trBtn.addEventListener('click', () => translatePopover(trBtn));
   vpnBtn.addEventListener('click', () => vpnPopover(vpnBtn));
   sync();
   return box;
@@ -91,6 +96,13 @@ on('active', () => {
 on('tab:update', (t) => t.id === T.activeId && (typing() || closeDropdown(), sync()));
 on('bookmarks', sync);
 on('shields', () => sync());
+on('translate', (tab) => tab === active() && sync());
+// (the popover shows as the page is translated, as Chrome's bubble does)
+on('translate:pop', (tab) => {
+  if (tab !== active() || !trBtn) return;
+  sync();
+  if (!trBtn.hidden) translatePopover(trBtn, tab);
+});
 on('settings', () => sync());
 on('focus-omnibox', focus);
 
@@ -143,6 +155,12 @@ export function sync() {
   starBtn.innerHTML = icon('star', 16, marked ? 'filled' : '');
   starBtn.classList.toggle('on', marked);
   starBtn.hidden = !/^https?:/i.test(url);
+
+  const tr = tab?.translate;
+  trBtn.hidden = !offered(tab);
+  trBtn.classList.toggle('on', !!tr?.on);
+  trBtn.classList.toggle('busy', !!(tr?.on && tr.busy && !tr.error));
+  trBtn.title = t('Dịch trang');
 
   const sh = shieldState(tab);
   shieldBtn.hidden = !/^https?:/i.test(url);

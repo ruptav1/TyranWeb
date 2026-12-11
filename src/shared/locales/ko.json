@@ -731,7 +731,6 @@
  "Chụp màn hình trang": "페이지 스크린샷",
  "Lưu trang thành…": "다른 이름으로 페이지 저장…",
  "In…": "인쇄…",
- "Dịch trang sang tiếng Việt": "페이지를 한국어로 번역",
  "Xem mã nguồn trang": "페이지 소스 보기",
  "Kiểm tra phần tử": "검사",
  "Tab ẩn danh mới": "새 시크릿 탭",
@@ -1464,5 +1463,13 @@
  "Tách nhóm": "그룹 해제",
  "Chuyển nhóm sang cửa sổ mới": "그룹을 새 창으로 이동",
  "Đóng nhóm": "그룹 닫기",
- "Mở lại nhóm": "그룹 다시 열기"
+ "Mở lại nhóm": "그룹 다시 열기",
+ "Dịch trang sang {0}": "페이지를 {0}(으)로 번역",
+ "Dịch…": "번역…",
+ "Dịch trang": "페이지 번역",
+ "Đang dịch…": "번역 중…",
+ "Không dịch được trang này": "이 페이지를 번역할 수 없습니다",
+ "Ngôn ngữ được phát hiện": "감지된 언어",
+ "Chọn ngôn ngữ cần dịch sang": "번역할 언어 선택",
+ "Google Dịch": "Google 번역"
 }
