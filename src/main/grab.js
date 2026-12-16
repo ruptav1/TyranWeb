@@ -284,6 +284,8 @@ function viaYtdlpDownload(r, entry, c, isPrivate) {
         '--print', 'before_dl:TYDEST|%(filename)s',
         '--print', 'after_move:TYFILE|%(filepath)s',
         ...(c.merge ? ['--merge-output-format', 'mp4'] : []),
+        // (Giới hạn mạng: main/limits.js)
+        ...(require('./limits').netLimit() ? ['--limit-rate', `${require('./limits').netLimit()}K`] : []),
         ...(r.result.list ? ['--playlist-items', String(entry.index)] : []),
         '--', r.url,
       ];

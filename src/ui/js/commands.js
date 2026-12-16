@@ -15,6 +15,7 @@ import { openManga } from './manga.js';
 import { nextWallpaper, toggleLobby, lobbyTouch, nextNikkeOutfit, nextNikkeExpression } from './wallpaper.js';
 import { focus as focusOmnibox } from './omnibox.js';
 import { translatePage, translateActive, target as translateTarget, langName } from './translate.js';
+import { toggleReader } from './reader.js';
 import { icon } from 'tyran://shared/icons.js';
 import { t } from 'tyran://shared/i18n.js';
 
@@ -95,6 +96,7 @@ export const COMMANDS = {
   // Tải truyện tranh (manga.js): the comic chapter shown in the tab
   'manga.open': { icon: 'image', run: () => openManga(document.querySelector('.manga-chip:not([hidden])')) },
   'page.translate': { icon: 'translate', run: () => translateActive() },
+  'page.reader': { icon: 'reader', run: () => toggleReader() },
   'bookmark.toggle': { icon: 'star', run: () => bookmarkPopover(document.querySelector('.omni-star:not([hidden])')) },
   // (as in Chrome: shown on every page, or on the new tab page only)
   'bookmark.bar': { icon: 'bookmark', run: () => api.invoke('settings:set', { layout: { bookmarksBar: S.settings.layout.bookmarksBar === 'always' ? 'newtab' : 'always' } }) },
@@ -503,6 +505,7 @@ export function openMainMenu(anchor) {
     { label: t('Hình trong hình (video)'), icon: 'pip', hint: k('page.pip'), run: () => run('page.pip') },
     { label: t('Tải truyện tranh trên trang…'), icon: 'image', hint: k('manga.open'), disabled: !/^https?:/.test(active()?.url || ''), run: () => run('manga.open') },
     { label: t('Dịch…'), icon: 'translate', hint: k('page.translate'), disabled: !/^(https?|file):/.test(active()?.url || ''), run: () => run('page.translate') },
+    { label: t('Chế độ đọc'), icon: 'reader', hint: k('page.reader'), disabled: !/^https?:/.test(active()?.url || ''), run: () => run('page.reader') },
     { label: t('In…'), icon: 'printer', hint: k('page.print'), run: () => run('page.print') },
     { label: t('Lưu thành PDF…'), icon: 'save', run: () => run('page.pdf') },
     { sep: true },

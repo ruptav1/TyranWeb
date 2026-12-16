@@ -53,9 +53,14 @@ function afterSettingsChange(prev) {
   const shields = require('./siteshields');
   if (shields.needed('ads', prev.privacy) !== shields.needed('ads', s.privacy)) sessions.setAdblock(shields.needed('ads', s.privacy));
   const perSite = JSON.stringify(prev.privacy.siteShields || {}) !== JSON.stringify(s.privacy.siteShields || {});
-  if (perSite || ['blockThirdPartyCookies', 'httpsOnly', 'stripParams', 'debounce', 'deAmp', 'languages'].some((k) => prev.privacy[k] !== s.privacy[k])) sessions.setPrivacy();
+  if (perSite || ['blockThirdPartyCookies', 'httpsOnly', 'stripParams', 'debounce', 'deAmp', 'languages', 'safeBrowsing'].some((k) => prev.privacy[k] !== s.privacy[k])) sessions.setPrivacy();
   if (shields.needed('notices', prev.privacy) !== shields.needed('notices', s.privacy)) adblock.setNotices(shields.needed('notices', s.privacy)).catch(() => {});
   if (prev.privacy.webrtc !== s.privacy.webrtc) require('./fingerprint').refreshWebrtc();
+  if (JSON.stringify(prev.calendar) !== JSON.stringify(s.calendar)) require('./calendar').settingsChanged(prev); // (Lịch)
+  if (JSON.stringify(prev.limits) !== JSON.stringify(s.limits)) require('./limits').apply(); // (Giới hạn tài nguyên)
+  if (JSON.stringify(prev.reader) !== JSON.stringify(s.reader)) require('./reader').restyle(); // (Chế độ đọc: its look)
+  // (Video ở tab mở nền: 'play' now, the tabs still waiting play)
+  if (prev.general.backgroundMedia !== s.general.backgroundMedia && s.general.backgroundMedia === 'play') require('./bgmedia').releaseAll();
   if (prev.wallpaper.type !== s.wallpaper.type || prev.appearance.bg !== s.appearance.bg) windows.applyBackground(s);
   onSettingsChanged(s, prev);
   // another language (Settings → Chung): TyranWeb starts again in it, its tabs restored (the first
@@ -318,6 +323,8 @@ function register({ onSettings } = {}) {
   // Vượt link rút gọn (main/linkskip.js): asked by the pages themselves (preload/webview.js); the
   // toolbar's button asks what a tab's page is, and opens the destination in a window of its own
   require('./linkskip').register();
+  // Video ở tab mở nền (main/bgmedia.js): asked by the pages (preload/bgmedia.js), told by the tab strip
+  require('./bgmedia').register();
   handle('linkskip:get', (e, wcId) => require('./linkskip').stateOf(guestOf(e, wcId).id), { uiOnly: true });
   handle('win:openUrl', (e, url) => {
     if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || url.length > 8192) return false;
@@ -901,6 +908,30 @@ function register({ onSettings } = {}) {
   handle('adblock:count', (e, wcId) => adblock.getCount(Number(wcId)), { uiOnly: true });
   // HTTPS-only: a page that could not be reached over https:// (the tab's error page offers http://)
   handle('privacy:httpUrl', (e, url) => require('./privacy').httpUrl(String(url || '')), { uiOnly: true });
+  // Lịch (main/calendar.js): what happens in a span, the next week (the new tab page's card); the
+  // user's events (the sidebar); the calendars subscribed to (Settings)
+  const cal = () => require('./calendar');
+  handle('calendar:range', (e, from, to) => cal().range(from, to));
+  handle('calendar:upcoming', () => cal().upcoming());
+  handle('calendar:state', () => cal().state());
+  handle('calendar:save', (e, ev) => cal().saveEvent(ev), { uiOnly: true });
+  handle('calendar:delete', (e, id) => cal().deleteEvent(String(id || '')), { uiOnly: true });
+  handle('calendar:subAdd', (e, url, name) => cal().addSub(url, name));
+  handle('calendar:subSet', (e, id, patch) => cal().setSub(String(id || ''), patch));
+  handle('calendar:subRemove', (e, id) => cal().removeSub(String(id || '')));
+  handle('calendar:refresh', () => cal().refresh(true));
+  // Tin RSS (main/feeds.js): the feeds followed and their items; a feed fetched
+  handle('feeds:get', () => require('./feeds').get(), { uiOnly: true });
+  handle('feeds:set', (e, patch) => require('./feeds').set(patch), { uiOnly: true });
+  handle('feeds:fetch', (e, url) => require('./feeds').fetchFeed(String(url || '')), { uiOnly: true });
+  // Giới hạn tài nguyên (main/limits.js): the RAM TyranWeb uses now (Settings); the tabs a window shows
+  handle('limits:usage', () => require('./limits').usage());
+  handle('limits:shown', (e, ids) => require('./limits').setShown(e.sender, ids), { uiOnly: true });
+  // Chế độ đọc (main/reader.js)
+  handle('reader:open', (e, wcId) => require('./reader').open(guestOf(e, wcId)), { uiOnly: true });
+  handle('reader:able', (e, wcId) => require('./reader').ableOf(guestOf(e, wcId).id), { uiOnly: true });
+  handle('safe:kind', (e, url) => require('./safebrowse').stoppedKind(String(url || '')), { uiOnly: true });
+  handle('safe:allow', (e, url) => require('./safebrowse').allow(String(url || '')), { uiOnly: true });
   handle('privacy:allowHttp', (e, url) => require('./privacy').allowHttp(String(url || '')), { uiOnly: true });
   handle('clipboard:write', (e, text) => clipboard.writeText(String(text)), { uiOnly: true });
 

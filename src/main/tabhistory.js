@@ -22,7 +22,22 @@ const keepable = (e) => e && typeof e.url === 'string' && e.url.length <= 8192 &
 
 // { index, entries: [{ url, title, pageState? }] } trimmed to what is kept, or null
 function clean(h) {
-  if (!h || !Array.isArray(h.entries) || !Number.isInteger(h.index) || !keepable(h.entries[h.index])) return null;
+  if (!h || !Array.isArray(h.entries) || !Number.isInteger(h.index)) return null;
+  // (Chế độ đọc: a reader page is kept as its page, once, main/reader.js)
+  const { pageOf } = require('./reader');
+  if (h.entries.some((e) => pageOf(e?.url))) {
+    const entries = [];
+    let index = 0;
+    h.entries.forEach((e, i) => {
+      const page = pageOf(e?.url);
+      const item = page ? { url: page, title: e.title } : e;
+      const same = page && entries.length && entries[entries.length - 1].url === page;
+      if (i === h.index) index = same ? entries.length - 1 : entries.length;
+      if (!same) entries.push(item);
+    });
+    h = { index, entries };
+  }
+  if (!keepable(h.entries[h.index])) return null;
   const list = [];
   let at = 0;
   h.entries.forEach((e, i) => {

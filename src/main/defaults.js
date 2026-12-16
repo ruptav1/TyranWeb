@@ -26,6 +26,7 @@ const SETTINGS = {
     checkUpdates: true, // look for a newer TyranWeb on GitHub (main/updates.js)
     backupMedia: false, // backups (Settings → Giới thiệu) hold the wallpapers, videos and music added too
     tabSleepMinutes: 0, // a tab not looked at for this long sleeps (0: never); pinned, playing and shown tabs never
+    backgroundMedia: 'wait', // Video ở tab mở nền: 'wait' until the tab is shown (as Chrome), or 'play' at once (main/bgmedia.js)
     smoothScrolling: true,
     mangaFormat: 'zip', // Tải truyện tranh: each chapter saved as 'zip' | 'cbz' (for comic reader apps) | 'folder' of pictures
   },
@@ -156,6 +157,16 @@ const SETTINGS = {
       { title: 'Gmail', url: 'https://mail.google.com/' },
     ],
   },
+  // Giới hạn tài nguyên (main/limits.js): RAM for all of TyranWeb (MB), the network's speed (KB/s), 0
+  // none; the processor for the tab looked at first
+  limits: { ram: 0, net: 0, cpu: false },
+  // Lịch (main/calendar.js): off until switched on; its card on the new tab page, the minutes a
+  // reminder comes before (0 none), the week's first day (1 Monday, 0 Sunday), the AniList user whose
+  // lists give the anime's next episodes
+  calendar: { on: false, newtab: false, remind: 10, weekStart: 1, anilist: '' },
+  // Chế độ đọc (main/reader.js): its background (auto: as the interface | light | pink | sepia | dark),
+  // font (serif | sans), size (px) and width (narrow | medium | wide)
+  reader: { theme: 'auto', font: 'serif', size: 19, width: 'medium' },
   privacy: {
     adblock: true,
     adblockEngine: 'ghostery', // 'ghostery' | 'brave' (Brave's lists) | 'brave-full' (Brave's engine, built here: main/brave-build.js)
@@ -163,6 +174,8 @@ const SETTINGS = {
     // the shield's switches, site by site: { [site]: { ads, https, fingerprint, cookies, params, notices,
     // popups } }, each over its setting here (main/siteshields.js)
     siteShields: {},
+    // Chặn trang lừa đảo: pages on the lists of phishing and malware sites stopped (main/safebrowse.js)
+    safeBrowsing: true,
     popupGuard: true, // Chặn tab tự nhảy: tabs pages open by themselves kept in Lịch sử → Tab tự mở (main/popupguard.js)
     // Vượt link rút gọn: shorteners' countdown pages gone through (preload/webview.js, main/linkskip.js)
     linkSkip: false, // (off until the user turns it on: the user chose so)

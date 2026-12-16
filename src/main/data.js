@@ -114,6 +114,10 @@ function profileStores(id) {
     bookmarks: new JsonStore(path.join(d, 'bookmarks.json'), BOOKMARKS, { seal }),
     session: new JsonStore(path.join(d, 'session.json'), { windows: [] }, { delay: 800, seal }),
     windowHistory: new JsonStore(path.join(d, 'window-history.json'), { items: [] }, { delay: 800, seal }),
+    // Tin RSS: the feeds followed, their last items, the items opened (main/feeds.js)
+    feeds: new JsonStore(path.join(d, 'feeds.json'), { feeds: [], items: {}, read: [] }, { delay: 1500, seal }),
+    // Lịch: the events written, the calendars subscribed to (main/calendar.js)
+    calendar: new JsonStore(path.join(d, 'calendar.json'), { events: [], subs: [] }, { delay: 600, seal }),
   };
 }
 const own = profileStores(activeProfile);
@@ -327,7 +331,7 @@ function unseal() {
 }
 
 function flushAll() {
-  for (const s of [settings, historyStore, bookmarkStore, downloadStore, sessionStore, notesStore, windowStore, windowHistoryStore, scanHistoryStore, profilesStore]) {
+  for (const s of [settings, historyStore, bookmarkStore, downloadStore, sessionStore, notesStore, windowStore, windowHistoryStore, scanHistoryStore, profilesStore, own.feeds, own.calendar]) {
     if (s.timer) s.flush();
   }
 }
@@ -349,6 +353,8 @@ module.exports = {
   windowStore,
   windowHistoryStore,
   scanHistoryStore,
+  feedStore: own.feeds,
+  calendarStore: own.calendar,
   flushAll,
   unseal,
   profilesStore,

@@ -1632,6 +1632,18 @@ body.resizing webview {
   gap: 8px;
   margin-top: 8px;
 }
+/* a page on a list of phishing or malware sites (Chặn trang lừa đảo) */
+.pane-overlay.danger {
+  background: color-mix(in srgb, #c62828 14%, var(--surface-solid));
+}
+.pane-overlay.danger .error-face {
+  display: flex;
+  justify-content: center;
+  color: #d32f2f;
+}
+.pane-overlay.danger .error-card .btn.ghost {
+  color: var(--text-3);
+}
 
 /* status bubble (link hover) */
 #status {
@@ -3861,4 +3873,366 @@ body.welcoming #app {
 }
 .tr-lang.on .tr-check {
   display: grid;
+}
+
+/* Chế độ đọc: the address bar's book (the accent while in reader view, pulsing while the article is
+   found) and its popover: background, size, font, width, the way back */
+.omni-reader {
+  flex: none;
+  width: calc(var(--control-h) - 4px) !important;
+  height: calc(var(--control-h) - 4px) !important;
+  border-radius: 999px !important;
+  color: var(--text-2);
+}
+.omni-reader[hidden] {
+  display: none;
+}
+.omni-reader.on {
+  color: var(--accent-strong);
+}
+.omni-reader.busy svg {
+  animation: tr-pulse 1.1s ease-in-out infinite;
+}
+.rd-pop {
+  width: 300px;
+}
+.rd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  margin-bottom: 6px;
+}
+.rd-row > span {
+  color: var(--text-2);
+}
+.rd-swatches {
+  display: flex;
+  gap: 7px;
+}
+.rd-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.rd-swatch:hover {
+  transform: scale(1.1);
+}
+.rd-swatch.on {
+  box-shadow: 0 0 0 2px var(--surface-3), 0 0 0 4px var(--accent);
+}
+.rd-steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rd-size {
+  min-width: 28px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.rd-seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--hover);
+}
+.rd-seg button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.92em;
+  cursor: pointer;
+}
+.rd-seg button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* Tin RSS: the rail's button (with the items not opened yet), the sidebar's panel (the feeds as chips,
+   the items, unread ones bold) and the address bar's chip with its popover */
+.rail-btn {
+  position: relative;
+}
+.icon-btn.spin svg {
+  animation: feed-spin 0.9s linear infinite;
+}
+@keyframes feed-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.feed-chips {
+  display: flex;
+  gap: 6px;
+  padding: 2px 10px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.feed-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 170px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.88em;
+  cursor: pointer;
+}
+.feed-chip:hover {
+  background: var(--hover);
+}
+.feed-chip.on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.feed-chip.bad .feed-chip-name {
+  text-decoration: line-through dotted;
+}
+.feed-chip .favicon {
+  width: 14px;
+  height: 14px;
+}
+.feed-chip-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.feed-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+.feed-item .pi-title {
+  color: var(--text-2);
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.feed-item.unread .pi-title {
+  color: var(--text);
+  font-weight: 600;
+}
+.omni-feed {
+  flex: none;
+  width: calc(var(--control-h) - 4px) !important;
+  height: calc(var(--control-h) - 4px) !important;
+  border-radius: 999px !important;
+  color: var(--text-2);
+}
+.omni-feed[hidden] {
+  display: none;
+}
+.omni-feed.on {
+  color: #f08a24;
+}
+.feed-pop {
+  width: 340px;
+}
+.feed-pop .pop-head-ico {
+  background: rgba(240, 138, 36, 0.14);
+  color: #f08a24;
+}
+.feed-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.feed-offer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.feed-offer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Lịch: the sidebar's panel (the month, its days with their events' colours, the day picked, the
+   next two weeks) and its form */
+.cal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 10px 14px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+.cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.cal-month {
+  text-transform: capitalize;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.cal-wd {
+  padding: 2px 0 4px;
+  color: var(--text-3);
+  font-size: 0.78em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.cal-day:hover {
+  background: var(--hover);
+}
+.cal-day.out {
+  color: var(--text-3);
+  opacity: 0.6;
+}
+.cal-day.today .cal-num {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+.cal-day.on {
+  background: var(--accent-soft);
+}
+.cal-dots {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+}
+.cal-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 4px;
+}
+.cal-head b::first-letter {
+  text-transform: uppercase;
+}
+.cal-sub {
+  margin: 8px 0 2px;
+  color: var(--text-3);
+  font-size: 0.82em;
+}
+.cal-none {
+  padding: 6px 2px;
+  color: var(--text-3);
+  font-size: 0.9em;
+}
+.cal-item {
+  align-items: stretch;
+}
+.cal-bar {
+  flex: none;
+  width: 4px;
+  border-radius: 2px;
+}
+.cal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+.cal-form-title {
+  margin-bottom: 2px;
+}
+.cal-field {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.cal-field[hidden] {
+  display: none;
+}
+.cal-field > span {
+  color: var(--text-2);
+}
+.cal-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-pair .input {
+  min-width: 0;
+  flex: 1;
+}
+.cal-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.cal-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cal-color {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.cal-color.on {
+  box-shadow: 0 0 0 2px var(--surface-3), 0 0 0 4px var(--text-2);
+}
+.cal-note {
+  min-height: 64px;
+  resize: vertical;
+}
+.cal-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-gap {
+  flex: 1;
 }

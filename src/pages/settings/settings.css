@@ -1350,3 +1350,13 @@ code {
   flex: none;
   margin-top: 1px;
 }
+
+/* Lịch: a calendar subscribed to, its colour before its name */
+.cal-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 0;
+}

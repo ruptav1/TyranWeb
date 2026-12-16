@@ -7,6 +7,8 @@ import { icon } from 'tyran://shared/icons.js';
 import { t } from 'tyran://shared/i18n.js';
 import { shieldPopover, vpnPopover, regionPopover, shieldState, vpnState } from './shields.js';
 import { translatePopover, offered } from './translate.js';
+import { readerPopover, askReader } from './reader.js';
+import { feedsPopover, pageFollowed } from './feeds.js';
 import { regionName } from 'tyran://shared/regions.js';
 
 let box;
@@ -19,6 +21,8 @@ let regionChip;
 let starBtn;
 let shieldBtn;
 let trBtn;
+let rdBtn;
+let feedBtn;
 let vpnBtn;
 let dropdown = null;
 let items = [];
@@ -41,7 +45,11 @@ export function buildOmnibox() {
   // Dịch trang (translate.js)
   trBtn = h('button', { class: 'omni-translate icon-btn', html: icon('translate', 16) });
   vpnBtn = h('button', { class: 'omni-vpn', text: 'VPN', title: t('Đổi vị trí · Tor') });
-  box = h('div', { class: 'omnibox' }, siteBtn, h('div', { class: 'omni-field' }, input, display), regionChip, mangaChip, zoomBadge, trBtn, shieldBtn, vpnBtn, starBtn);
+  // Chế độ đọc (reader.js)
+  rdBtn = h('button', { class: 'omni-reader icon-btn', html: icon('reader', 16) });
+  // Tin RSS: the feeds the page names (feeds.js)
+  feedBtn = h('button', { class: 'omni-feed icon-btn', html: icon('rss', 16), title: t('Tin RSS') });
+  box = h('div', { class: 'omnibox' }, siteBtn, h('div', { class: 'omni-field' }, input, display), regionChip, mangaChip, zoomBadge, feedBtn, rdBtn, trBtn, shieldBtn, vpnBtn, starBtn);
 
   input.addEventListener('focus', () => {
     box.classList.add('focused');
@@ -77,6 +85,8 @@ export function buildOmnibox() {
   siteBtn.addEventListener('click', () => emit('site-info', siteBtn));
   shieldBtn.addEventListener('click', () => shieldPopover(shieldBtn));
   trBtn.addEventListener('click', () => translatePopover(trBtn));
+  rdBtn.addEventListener('click', () => readerPopover(rdBtn));
+  feedBtn.addEventListener('click', () => feedsPopover(feedBtn));
   vpnBtn.addEventListener('click', () => vpnPopover(vpnBtn));
   sync();
   return box;
@@ -97,6 +107,9 @@ on('tab:update', (t) => t.id === T.activeId && (typing() || closeDropdown(), syn
 on('bookmarks', sync);
 on('shields', () => sync());
 on('translate', (tab) => tab === active() && sync());
+on('reader', (tab) => tab === active() && sync());
+on('feeds', (tab) => tab === active() && sync());
+on('feeds:changed', () => sync());
 // (the popover shows as the page is translated, as Chrome's bubble does)
 on('translate:pop', (tab) => {
   if (tab !== active() || !trBtn) return;
@@ -155,6 +168,16 @@ export function sync() {
   starBtn.innerHTML = icon('star', 16, marked ? 'filled' : '');
   starBtn.classList.toggle('on', marked);
   starBtn.hidden = !/^https?:/i.test(url);
+
+  feedBtn.hidden = !(tab?.feeds?.length && /^https?:/i.test(url));
+  feedBtn.classList.toggle('on', pageFollowed(tab));
+
+  askReader(tab);
+  rdBtn.hidden = !(tab?.reader || (tab?.readerAble && /^https?:/i.test(url)));
+  rdBtn.classList.toggle('on', !!tab?.reader);
+  rdBtn.classList.toggle('busy', !!tab?.readerBusy);
+  const rdKey = S.shortcuts?.['page.reader']?.keys?.[0];
+  rdBtn.title = rdKey ? `${t('Chế độ đọc')} (${rdKey})` : t('Chế độ đọc');
 
   const tr = tab?.translate;
   trBtn.hidden = !offered(tab);

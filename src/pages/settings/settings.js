@@ -259,6 +259,7 @@ const SECTIONS = [
   ['layout', t('Bố cục'), 'layout', layout],
   ['newtab', t('Trang tab mới'), 'sparkles', newtab],
   ['general', t('Chung'), 'sliders', general],
+  ['calendar', t('Lịch'), 'calendar', calendarSection],
   ['privacy', t('Quyền riêng tư'), 'shield', privacy],
   ['profiles', t('Hồ sơ'), 'user', profilesSection],
   ['incognito', t('Ẩn danh'), 'incognito', incognitoSection],
@@ -2157,6 +2158,70 @@ function vtKeyRow() {
   return row(t('API key VirusTotal'), '', state, input, save, clear);
 }
 
+// Lịch (main/calendar.js): off until switched on; then its card on the new tab page, the reminders,
+// the week's first day, the AniList user whose lists give the anime's next episodes, the calendars
+// subscribed to by address (.ics: only their site is shown, the address being their key)
+function calendarSection() {
+  const on = !!S.calendar?.on;
+  const subs = h('div', { class: 'section' });
+  const url = h('input', { type: 'text', class: 'input', placeholder: 'https://…/basic.ics', style: { width: '300px' } });
+  const loadSubs = async () => {
+    const st = await api.invoke('calendar:state').catch(() => null);
+    const list = st?.subs || [];
+    subs.replaceChildren(
+      ...list.map((s) => {
+        const box = h('input', { type: 'checkbox' });
+        box.checked = s.on;
+        box.addEventListener('change', () => api.invoke('calendar:subSet', s.id, { on: box.checked }));
+        const dot = h('span', { class: 'cal-dot', style: { background: s.color } });
+        const r = row(s.name, s.error ? `${s.host} · ${t('Không đọc được lịch này')}` : s.host, h('label', { class: 'switch' }, box, h('span')), button(t('Xóa'), async () => (await api.invoke('calendar:subRemove', s.id), loadSubs()), { ic: 'trash', cls: 'small ghost' }));
+        r.querySelector('.row-text b')?.prepend(dot);
+        return r;
+      }),
+      row(t('Thêm lịch'), '', url, button(t('Thêm'), async (e) => {
+        const b = e.currentTarget;
+        if (!url.value.trim()) return url.focus();
+        b.disabled = true;
+        try {
+          await api.invoke('calendar:subAdd', url.value.trim());
+          url.value = '';
+          loadSubs();
+        } catch (err) {
+          toast(String(err?.message || err).replace(/^.*Error: /, ''));
+        }
+        b.disabled = false;
+      }, { ic: 'plus', cls: 'small' }))
+    );
+  };
+  if (on) loadSubs();
+  return [
+    ...head(t('Lịch')),
+    section_(
+      row(t('Bật lịch'), '', sw('calendar.on', () => render())),
+      on ? row(t('Hiện ở trang tab mới'), '', sw('calendar.newtab')) : null,
+      on ? row(t('Nhắc trước'), '', select('calendar.remind', [[0, t('Không nhắc')], [5, t('5 phút')], [10, t('10 phút')], [15, t('15 phút')], [30, t('30 phút')], [60, t('1 giờ')]])) : null,
+      on ? row(t('Tuần bắt đầu từ'), '', select('calendar.weekStart', [[1, t('Thứ hai')], [0, t('Chủ nhật')]])) : null,
+      on ? row(t('Lịch phát sóng anime từ AniList'), '', text('calendar.anilist', t('Tên người dùng AniList'), { width: 220, validate: (v) => !v || /^[A-Za-z0-9_-]{2,40}$/.test(v) })) : null
+    ),
+    ...(on ? [stitle(t('Lịch đăng ký (.ics)')), subs] : []),
+  ];
+}
+
+// the RAM TyranWeb uses now, beside its limit (read again while it is in sight)
+function ramUsage() {
+  const el = h('span', { class: 'muted dir-label' });
+  const read = () => {
+    if (!el.isConnected && el.dataset.seen) return clearInterval(timer);
+    api.invoke('limits:usage').then((mb) => {
+      el.dataset.seen = '1';
+      el.textContent = t('Đang dùng {0}', mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
+    }, () => {});
+  };
+  const timer = setInterval(read, 4000);
+  read();
+  return el;
+}
+
 function general() {
   const g = S.general;
   const engineOptions = Object.entries(engines).map(([k, v]) => [k, v.name]);
@@ -2176,7 +2241,16 @@ function general() {
     ),
     stitle(t('Tab')),
     section_(
-      row(t('Cho tab ngủ sau'), '', select('general.tabSleepMinutes', [[0, t('Không bao giờ')], [5, t('5 phút')], [10, t('10 phút')], [15, t('15 phút')], [30, t('30 phút')], [60, t('1 giờ')], [120, t('2 giờ')]]))
+      row(t('Cho tab ngủ sau'), '', select('general.tabSleepMinutes', [[0, t('Không bao giờ')], [5, t('5 phút')], [10, t('10 phút')], [15, t('15 phút')], [30, t('30 phút')], [60, t('1 giờ')], [120, t('2 giờ')]])),
+      // (main/bgmedia.js)
+      row(t('Video ở tab mở nền'), '', select('general.backgroundMedia', [['wait', t('Chờ tới khi mở tab')], ['play', t('Phát ngay')]]))
+    ),
+    // Giới hạn tài nguyên (main/limits.js)
+    stitle(t('Hiệu năng')),
+    section_(
+      row(t('Giới hạn RAM'), '', ramUsage(), select('limits.ram', [[0, t('Không giới hạn')], [1024, '1 GB'], [1536, '1.5 GB'], [2048, '2 GB'], [3072, '3 GB'], [4096, '4 GB'], [6144, '6 GB'], [8192, '8 GB']])),
+      row(t('Giới hạn tốc độ mạng'), '', select('limits.net', [[0, t('Không giới hạn')], [128, '128 KB/s'], [256, '256 KB/s'], [512, '512 KB/s'], [1024, '1 MB/s'], [2048, '2 MB/s'], [5120, '5 MB/s'], [10240, '10 MB/s'], [20480, '20 MB/s']])),
+      row(t('Ưu tiên CPU cho tab đang xem'), '', sw('limits.cpu'))
     ),
     stitle(t('Tải xuống')),
     section_(
@@ -2292,6 +2366,8 @@ function privacy() {
     section_(
       row(t('Chặn quảng cáo & trình theo dõi'), '', sw('privacy.adblock')),
       adblockEngine(),
+      // (pages on the lists of phishing and malware sites stopped: main/safebrowse.js)
+      row(t('Chặn trang lừa đảo và mã độc'), '', sw('privacy.safeBrowsing')),
       // (tabs pages open by themselves kept in Lịch sử → Tab tự mở: main/popupguard.js)
       row(t('Chặn tab tự nhảy'), '', sw('privacy.popupGuard')),
       // (shorteners' countdown pages gone through: preload/webview.js, main/linkskip.js)

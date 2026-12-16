@@ -90,8 +90,8 @@ export async function shieldPopover(anchor) {
     rows.push(h('label', { class: 'site-row' }, h('span', { text: t('Chặn quảng cáo đang tắt') }), h('span', { class: 'switch' }, sw, h('span'))));
   }
   // What protects this page, one row each with its switch (for this site only; the page reloaded):
-  // on (a tick, the ads' with what was blocked) or off (a dash, dimmed); all dimmed while the
-  // site's shield is off altogether
+  // on (a tick, the ads' with what was blocked) or off (a dash, dimmed); all but Vượt link dimmed
+  // while the site's shield is off altogether
   const parts = {};
   const item = (key, title, sub) => {
     const sw = h('input', { type: 'checkbox' });
@@ -114,10 +114,12 @@ export async function shieldPopover(anchor) {
     const siteOn = site?.on !== false;
     for (const [key, { row, sw, box }] of Object.entries(parts)) {
       const on = !!site?.items?.[key]?.on;
+      // (Vượt link stays as it is while the site's shield is off: main/siteshields.js)
+      const live = siteOn || key === 'linkskip';
       sw.checked = on;
-      sw.disabled = !siteOn || !site?.site;
+      sw.disabled = !live || !site?.site;
       row.classList.toggle('off', !on);
-      row.classList.toggle('muted-all', !siteOn);
+      row.classList.toggle('muted-all', !live);
       box.innerHTML = on ? (key === 'ads' ? `<b>${tab.blocked || 0}</b>` : icon('check', 14)) : '—';
     }
     const on = siteOn && !!site?.items?.ads?.on;

@@ -43,6 +43,7 @@ const SETTINGS_SECTIONS = [
   ['layout', t('Bố cục'), 'layout'],
   ['newtab', t('Trang tab mới'), 'sparkles'],
   ['general', t('Chung & tìm kiếm'), 'sliders'],
+  ['calendar', t('Lịch'), 'calendar'],
   ['privacy', t('Quyền riêng tư & bảo mật'), 'shield'],
   ['shortcuts', t('Phím tắt'), 'keyboard'],
   ['css', t('CSS tùy chỉnh'), 'code'],

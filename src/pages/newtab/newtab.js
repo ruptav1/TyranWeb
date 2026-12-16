@@ -2,6 +2,7 @@ import { api, boot, onSettings, h, $, esc, hostOf, host, openUrl } from 'tyran:/
 import { icon } from 'tyran://shared/icons.js';
 import { t, LANG, LOCALE } from 'tyran://shared/i18n.js';
 import { weatherCard } from './weather.js';
+import { calendarCard } from './upcoming.js';
 import * as arrange from './arrange.js';
 
 let S = null;
@@ -465,6 +466,7 @@ onSettings((s) => {
   renderAnime();
   renderCredit();
   weatherCard($('#weather'), s, { locale: LOCALE, openUrl });
+  calendarCard($('#calendar'), s, { locale: LOCALE, openUrl }); // (Lịch: Sắp tới)
   arrange.update(s); // (once the clock and the shortcuts are drawn, at their real size)
   booted = true; // (the page opens already in place; later changes glide)
 });

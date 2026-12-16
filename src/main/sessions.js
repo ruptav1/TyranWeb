@@ -308,7 +308,7 @@ function setupDownloads(ses, isPrivate) {
       if (now - moved.at < STUCK || fixes >= 6) return;
       fixes++;
       moved.at = now;
-      if (await handOver(!!data.settings.data.general.downloadBoost)) return;
+      if (await handOver(!!data.settings.data.general.downloadBoost && !require('./limits').netLimit())) return;
       // (a server that sends it only whole: asked for again from the start)
       if (handed || item.getState() !== 'progressing') return;
       handed = true;
@@ -326,7 +326,8 @@ function setupDownloads(ses, isPrivate) {
       if (handed) return;
       if (!tried && item.getSavePath() && state === 'progressing') {
         tried = true;
-        if (data.settings.data.general.downloadBoost) handOver(true);
+        // (not while the network is held to a speed: main/limits.js)
+        if (data.settings.data.general.downloadBoost && !require('./limits').netLimit()) handOver(true);
       }
       push(false);
       // (broken off, maybe by Defender taking the file away: Chromium tells it here, not in 'done')
@@ -440,6 +441,8 @@ function setupSession(ses, isPrivate) {
   require('./fingerprint').setup(ses); // (Brave's protections in the pages, WebRTC)
   // (the user's presses in the pages: Chặn tab tự nhảy, main/popupguard.js)
   ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, '..', 'preload', 'popups.js') });
+  // (Video ở tab mở nền: a background tab's media waits until it is shown, main/bgmedia.js)
+  ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, '..', 'preload', 'bgmedia.js') });
   adblock.attach(ses);
   try {
     const langs = ses.availableSpellCheckerLanguages || [];
@@ -474,6 +477,8 @@ function init(broadcastFn) {
   browsing = setupSession(session.fromPartition(PARTITION), false);
   privateSes = setupSession(session.fromPartition(PRIVATE_PARTITION), true);
   wallpaperSes = setupWallpaperSession(session.fromPartition(WALLPAPER_PARTITION));
+  require('./limits').apply(); // (Giới hạn tài nguyên)
+  require('./calendar').apply(); // (Lịch: its reminders and refreshes, when on)
   adblock.setNotices(require('./siteshields').needed('notices')).catch(() => {});
   // Incognito tabs can sit in ordinary windows too: once nothing uses the private session any more
   // (its last tab or window closed), whatever it kept is wiped.

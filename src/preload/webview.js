@@ -326,6 +326,34 @@ if (/^(https?|file):$/.test(location.protocol)) {
   }
 }
 
+// ---------------------------------------------------------------- Tin RSS
+// The feeds a page names (<link rel="alternate"> of RSS, Atom or JSON Feed): the address bar offers to
+// follow them (UI: feeds.js). Told once its head is read, and again if a page changes them later.
+if (window === window.top && /^https?:$/.test(location.protocol)) {
+  const TYPES = /^application\/(rss|atom|feed|rdf)\+(xml|json)$|^application\/(rss|atom)$|^text\/xml$/i;
+  let told = '';
+  const tellFeeds = () => {
+    const list = [];
+    for (const l of document.querySelectorAll('link[rel~="alternate" i][href]')) {
+      if (!TYPES.test((l.getAttribute('type') || '').trim())) continue;
+      try {
+        const url = new URL(l.getAttribute('href'), document.baseURI).href;
+        if (/^https?:/.test(url) && !list.some((f) => f.url === url)) list.push({ url, title: String(l.getAttribute('title') || '').slice(0, 200) });
+      } catch {
+        /* not an address */
+      }
+      if (list.length >= 12) break;
+    }
+    const key = JSON.stringify(list);
+    if (key === told) return;
+    told = key;
+    ipcRenderer.sendToHost('tyran:feeds', list);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tellFeeds, { once: true });
+  else tellFeeds();
+  window.addEventListener('load', () => setTimeout(tellFeeds, 1500), { once: true });
+}
+
 // ---------------------------------------------------------------- Vượt link rút gọn
 // Link shorteners and download pages that hold the visitor with ads and a countdown: where they lead
 // is found (Settings → Quyền riêng tư → Vượt link rút gọn, and the shield's row for a site:
@@ -595,6 +623,9 @@ if (window === window.top && /^https?:$/.test(location.protocol)) {
       qa: (sel) => [...document.querySelectorAll(sel)],
       wait,
       clear,
+      // (the user has answered a captcha on the page: reCAPTCHA's, hCaptcha's or Turnstile's answer field
+      // filled)
+      answered: () => [...document.querySelectorAll(ANSWERS)].some((a) => text(a.value)),
       inPage,
       param,
       b64,
@@ -912,6 +943,20 @@ if (window === window.top && /^https?:$/.test(location.protocol)) {
         if (k.q("div[class='max-w-5xl mx-auto']")) return k.go(await ask());
         if (k.q("button[id='copyVideoURL']")) k.go(b64(k.param('shortid')));
       } },
+      // (Adshrink: where it leads is in the page from the start, but the page asks for its security
+      // check first: told only once the user has done it, its answer there)
+      { on: ['adshnk.com', 'adshrink.it'], async ready(k) {
+        const to = await k.wait(() => k.inPage(() => {
+          const d = window._sharedData?.[0]?.destination || (window.___reactjsD && window[window.___reactjsD.o]?.dest) || '';
+          if (!d) return null;
+          try {
+            return new DOMParser().parseFromString(String(d), 'text/html').documentElement.textContent || String(d);
+          } catch {
+            return String(d);
+          }
+        }), 60000);
+        if (to && (await k.wait(k.answered, 30 * 60000))) k.go(to);
+      } },
       { on: ['akoam.to'], start: (k) => k.inPage(() => Object.defineProperty(window, 'timer', { value: 0, writable: false })), ready: (k) => k.wait('.download_button[href]').then((a) => a && k.go(a.href)) },
       { on: ['akwam.org', 'akw.to'], start: (k) => k.fast(), ready: (k) => k.wait('a.download_button[href]').then((a) => a && k.go(a.href)) },
       { on: ['an1.com'], start: (k) => k.fast(), ready: (k) => k.wait('#waiting > a').then((a) => k.click(a)) },
@@ -1221,7 +1266,7 @@ if (window === window.top) {
   );
 
   if (location.protocol === 'tyran:') {
-    const EVENTS = new Set(['settings:changed', 'shortcuts:changed', 'bookmarks:changed', 'history:changed', 'downloads:update', 'downloads:done', 'downloads:changed', 'ba:preview', 'wallpapers:changed', 'extensions:changed', 'nikke:progress', 'nikke:changed', 'nikke:cards', 'azur:progress', 'azur:changed', 'azur:cards', 'sekai:progress', 'sekai:changed', 'sekai:cards', 'data:progress', 'adblock:braveProgress', 'update:state', 'livewalls:progress', 'winhistory:changed', 'scanhistory:changed', 'vpn:changed', 'privhistory:changed', 'privhistory:locked', 'popups:changed', 'profiles:changed']);
+    const EVENTS = new Set(['settings:changed', 'shortcuts:changed', 'bookmarks:changed', 'history:changed', 'downloads:update', 'downloads:done', 'downloads:changed', 'ba:preview', 'wallpapers:changed', 'extensions:changed', 'nikke:progress', 'nikke:changed', 'nikke:cards', 'azur:progress', 'azur:changed', 'azur:cards', 'sekai:progress', 'sekai:changed', 'sekai:cards', 'data:progress', 'adblock:braveProgress', 'update:state', 'livewalls:progress', 'winhistory:changed', 'scanhistory:changed', 'vpn:changed', 'privhistory:changed', 'privhistory:locked', 'popups:changed', 'profiles:changed', 'calendar:changed']);
     contextBridge.exposeInMainWorld('tyran', {
       invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
       on(channel, cb) {

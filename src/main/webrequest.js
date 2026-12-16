@@ -9,7 +9,7 @@
 //    language: fingerprint.js), 'referer' (the
 //    referrer of what TyranWeb fetches for a page: mediaprobe.js)
 //  - onHeadersReceived: 'adblock' (its CSP rules), 'cookies', 'media' (Truy tìm video: sniffer.js, looks only)
-const ORDER = ['vpnfiles', 'debounce', 'params', 'region', 'https', 'adblock', 'notices', 'cookies', 'dnt', 'lang', 'referer', 'media'];
+const ORDER = ['vpnfiles', 'safe', 'debounce', 'params', 'region', 'https', 'adblock', 'notices', 'cookies', 'dnt', 'lang', 'referer', 'media'];
 const hubs = new WeakMap(); // session -> { event: Map(name -> step) }
 
 function stepsOf(ses, event) {

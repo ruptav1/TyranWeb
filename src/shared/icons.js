@@ -80,6 +80,12 @@ const P = {
   eyeOff: '<path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.7 3.4M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 5.4-1.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3.5 3.5 17 17"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/>',
   video: '<rect x="3" y="6" width="12.5" height="12" rx="2.2"/><path d="m15.5 10 5-3v10l-5-3z"/>',
+  // (an open book: Chế độ đọc)
+  reader: '<path d="M12 6.5C10.2 5 7.6 4.5 3.5 4.8v13.4c4.1-.3 6.7.2 8.5 1.8 1.8-1.6 4.4-2.1 8.5-1.8V4.8c-4.1-.3-6.7.2-8.5 1.7z"/><path d="M12 6.5V20"/>',
+  // (an RSS feed: Tin RSS)
+  rss: '<path d="M5 11a8 8 0 0 1 8 8"/><path d="M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.3"/>',
+  // (a calendar page: Lịch)
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M7.5 13.5h2"/><path d="M11 13.5h2"/><path d="M14.5 13.5h2"/><path d="M7.5 17h2"/><path d="M11 17h2"/>',
   bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9z"/><path d="M10 20.5h4"/>',
   mapPin: '<path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
   pause: '<path d="M8.5 5v14"/><path d="M15.5 5v14"/>',

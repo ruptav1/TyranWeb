@@ -87,6 +87,8 @@ export function createTab({ url = NEWTAB, background = false, index, pinned = fa
   const pins = T.list.filter((t) => t.pinned).length;
   index = pinned ? Math.min(index, pins) : Math.max(index, pins);
   T.list.splice(index, 0, tab);
+  // (Video ở tab mở nền: its page's media waits until it is shown, main/bgmedia.js)
+  if (background && !sleeping) tab.mediaHeld = true;
   if (!sleeping) mount(tab);
   renderStrip();
   if (!background) activate(tab.id);
@@ -102,7 +104,7 @@ function mount(tab) {
   const wv = document.createElement('webview');
   wv.setAttribute('partition', partition(tab));
   wv.setAttribute('allowpopups', '');
-  wv.setAttribute('webpreferences', 'contextIsolation=yes, sandbox=yes');
+  wv.setAttribute('webpreferences', `contextIsolation=yes, sandbox=yes${tab.mediaHeld === true ? ', tyranBackground=yes' : ''}`);
   // (a tab with a history kept opens on it, back and forward included: main/tabhistory.js)
   const url = tab.url || NEWTAB;
   wv.setAttribute('src', tab.historyToken ? `about:blank#tyran-history=${tab.historyToken}|${encodeURIComponent(url)}` : url);
@@ -113,6 +115,15 @@ function mount(tab) {
   tab.webview = wv;
   wire(tab, wv);
   $('#views').append(pane);
+}
+
+// Video ở tab mở nền: a tab opened in the background is shown for the first time, its page's media
+// goes (main/bgmedia.js); told once its page is there, if it is not yet
+function seen(tab) {
+  if (!tab?.mediaHeld) return;
+  if (!tab.ready || !tab.wcId) return void (tab.mediaHeld = 'shown');
+  tab.mediaHeld = null;
+  api.invoke('media:shown', tab.wcId).catch(() => {});
 }
 
 async function unmount(tab) {
@@ -157,6 +168,18 @@ function snapshot(tab) {
   return Promise.race([api.invoke('tabs:history', tab.wcId).catch(() => null), late]);
 }
 
+// Chế độ đọc: a reader page's address carries its page's (main/reader.js), which the tab keeps
+const READER_RE = /^data:text\/html;charset=utf-8;reader=([^;,]*);base64,/;
+export function readerPage(url) {
+  const m = READER_RE.exec(url || '');
+  if (!m) return '';
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return '';
+  }
+}
+
 // ---------------------------------------------------------------- webview events
 function wire(tab, wv) {
   // a page opened goes into the history; an incognito tab's only into its own, encrypted, when that
@@ -179,6 +202,7 @@ function wire(tab, wv) {
       tab.translate = null; // (a new page process: not translated)
       tab.wcId = wv.getWebContentsId();
       if (tab.muted) wv.setAudioMuted(true);
+      if (tab.mediaHeld === 'shown') seen(tab); // (shown before its page was there)
       // (the page that opened it may close it, bring it to the front or send it elsewhere now)
       if (tab.handle) api.invoke('winopen:bind', tab.handle, tab.wcId).catch(() => {});
       tab.handle = null;
@@ -199,9 +223,29 @@ function wire(tab, wv) {
     tab.loading = false;
     syncNav(tab);
     update();
+    if (tab.safeBlocked) safeBlockedPage(tab);
   });
 
   wv.addEventListener('did-navigate', (e) => {
+    // Chế độ đọc: the reader page keeps its page's address, icon and place in the history
+    const page = readerPage(e.url);
+    if (page) {
+      tab.reader = true;
+      tab.url = page;
+      tab.pane?.classList.remove('internal');
+      syncNav(tab);
+      applyZoom(tab);
+      emit('reader', tab);
+      update();
+      saveSession();
+      return;
+    }
+    tab.feeds = null; // (the new page tells its own: tyran:feeds)
+    if (tab.reader || tab.readerAble) {
+      tab.reader = false;
+      tab.readerAble = false;
+      emit('reader', tab);
+    }
     // (the icon is the site's it came from: tab.url is already the new address when navigate() opened it)
     if (hostOf(e.url) !== (tab.faviconOf ?? hostOf(tab.url)) || isInternal(e.url)) tab.favicon = '';
     tab.url = e.url;
@@ -218,7 +262,7 @@ function wire(tab, wv) {
   });
 
   wv.addEventListener('did-navigate-in-page', (e) => {
-    if (!e.isMainFrame) return;
+    if (!e.isMainFrame || readerPage(e.url)) return;
     tab.url = e.url;
     syncNav(tab);
     record('add', { url: e.url, title: tab.title });
@@ -289,6 +333,11 @@ function wire(tab, wv) {
     if (e.channel === 'tyran:shortcut') emit('command', { id: e.args[0], tab });
     if (e.channel === 'tyran:host') emit('host-message', { tab, ...e.args[0] });
     if (e.channel === 'tyran:sidenav') sideNav(e.args[0], 'page', tab.id);
+    // the feeds the page names (the address bar offers to follow them: feeds.js)
+    if (e.channel === 'tyran:feeds') {
+      tab.feeds = Array.isArray(e.args[0]) ? e.args[0].slice(0, 12) : [];
+      emit('feeds', tab);
+    }
     // the language the page says it is in (the address bar offers to translate it: translate.js)
     if (e.channel === 'tyran:pagelang') {
       tab.pageLang = String(e.args[0] || '').slice(0, 35);
@@ -356,6 +405,30 @@ function showError(tab) {
     });
     box.querySelector('.error-actions').append(open);
   }, () => {});
+  // Chặn trang lừa đảo: a page on a list of phishing or malware sites, which can still be opened
+  // (that host, this run: main/safebrowse.js)
+  if (tab.error.code !== -20) return;
+  api.invoke('safe:kind', url).then((kind) => {
+    if (!kind || !box.isConnected) return;
+    box.classList.add('danger');
+    const card = box.querySelector('.error-card');
+    card.querySelector('.error-face').innerHTML = icon('shield', 54);
+    card.querySelector('h2').textContent = kind === 'phishing' ? t('Trang lừa đảo') : t('Trang phát tán mã độc');
+    card.querySelector('p').textContent = kind === 'phishing' ? t('Trang này có trong danh sách trang lừa đảo, có thể nhằm lấy mật khẩu, thông tin hoặc tiền của bạn.') : t('Trang này có trong danh sách trang đang phát tán mã độc.');
+    card.querySelector('.error-url').textContent = url;
+    const anyway = h('button', { class: 'btn ghost', text: t('Vẫn vào (không an toàn)') });
+    anyway.addEventListener('click', async () => {
+      if (await api.invoke('safe:allow', url)) navigate(tab.id, url);
+    });
+    // (the page before it is still there, behind: back to it; or, opened from somewhere, back)
+    const back = tab.error.kept ? () => keepPage(tab) : tab.canBack ? () => goBack(tab.id) : null;
+    card.querySelector('.error-actions').replaceChildren(
+      back
+        ? h('button', { class: 'btn primary', html: t('{0} Quay lại', icon('back', 15)), onclick: back })
+        : h('button', { class: 'btn primary', html: t('{0} Đóng tab', icon('x', 15)), onclick: () => closeTab(tab.id) }),
+      anyway
+    );
+  }, () => {});
 }
 
 // ---------------------------------------------------------------- activation & visibility
@@ -372,6 +445,7 @@ export function activate(id, { focus = true } = {}) {
   T.activeId = id;
   tab.lastActive = tab.seenAt = Date.now(); // (seenAt: only a tab the user has looked at has one)
   T.openGroup = tab.group || null; // (its group's row shown; none for a tab of no group)
+  seen(tab);
   if (tab.sleeping) mount(tab);
   layoutPanes();
   renderStrip();
@@ -404,6 +478,7 @@ export function layoutPanes() {
   for (const t of T.list) {
     if (!t.pane) continue;
     const visible = t.id === T.activeId || (splitOn && (t.id === s.a || t.id === s.b));
+    if (visible) seen(t);
     t.pane.classList.toggle('visible', !!visible);
     t.pane.classList.toggle('focused', !!splitOn && t.id === T.activeId);
     t.pane.style.order = '';
@@ -940,6 +1015,81 @@ setInterval(() => {
     unmount(t);
   }
 }, 60000);
+
+// Giới hạn tài nguyên (Settings → Chung → Hiệu năng, main/limits.js): past the RAM limit, the tab
+// looked at longest ago sleeps (never the one shown, a pinned one, or one playing sound)...
+// Chặn trang lừa đảo: a page stopped by main/safebrowse.js, which fails without a did-fail-load: its
+// warning, once the tab has stopped loading (the word may come before or after it does)
+api.on('safe:blocked', ({ wcId, url } = {}) => {
+  // (a tab whose first page is stopped has had no dom-ready to learn its id: its webview knows it)
+  const tab =
+    byWc(wcId) ||
+    T.list.find((x) => {
+      try {
+        return !!x.webview && x.webview.getWebContentsId() === wcId;
+      } catch {
+        return false;
+      }
+    });
+  if (!tab || !url) return;
+  tab.safeBlocked = url;
+  setTimeout(() => tab.safeBlocked && !tab.loading && safeBlockedPage(tab), 400);
+});
+// (as the tab's own events do: its button, and the address bar when it is shown)
+function refreshTab(tab) {
+  renderTab(tab);
+  if (tab.id === T.activeId || inVisibleSplit(tab)) emit('tab:update', tab);
+  emit('tabs:changed');
+}
+function safeBlockedPage(tab) {
+  const url = tab.safeBlocked;
+  tab.safeBlocked = null;
+  let shown = '';
+  try {
+    shown = tab.webview?.getURL() || '';
+  } catch {
+    shown = '';
+  }
+  tab.loading = false;
+  tab.error = { code: -20, desc: '', url, kept: !!shown && shown !== 'about:blank' && shown !== url ? shown : '', keptIcon: tab.favicon };
+  tab.url = url;
+  tab.title = hostOf(url) || url;
+  tab.favicon = '';
+  showError(tab);
+  refreshTab(tab);
+}
+// back from the warning to the page still shown behind it
+function keepPage(tab) {
+  const page = tab.error?.kept;
+  const icon0 = tab.error?.keptIcon || '';
+  tab.error = null;
+  tab.pane?.querySelector('.pane-overlay')?.remove();
+  if (page) tab.url = readerPage(page) || page;
+  tab.favicon = page ? icon0 : '';
+  try {
+    tab.title = tab.webview.getTitle() || hostOf(tab.url);
+  } catch {
+    /* gone */
+  }
+  syncNav(tab);
+  refreshTab(tab);
+}
+
+api.on('limits:over', () => {
+  const t = T.list
+    .filter((x) => !x.sleeping && x.webview && !x.pinned && x.id !== T.activeId && !inVisibleSplit(x) && !x.audible)
+    .sort((a, b) => (a.lastActive || 0) - (b.lastActive || 0))[0];
+  if (t) unmount(t);
+});
+// ...and the tabs shown have the processor first
+const tellShown = debounce(() => {
+  if (!S.settings?.limits?.cpu) return;
+  const ids = T.list.filter((x) => x.wcId && x.ready && (x.id === T.activeId || inVisibleSplit(x))).map((x) => x.wcId);
+  api.invoke('limits:shown', ids).catch(() => {});
+}, 300);
+on('active', tellShown);
+on('tabs:changed', tellShown);
+on('settings', tellShown);
 
 // ---------------------------------------------------------------- session
 export const saveSession = debounce(() => {

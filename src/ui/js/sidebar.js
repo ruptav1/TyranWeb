@@ -9,6 +9,8 @@ import { icon } from 'tyran://shared/icons.js';
 import { musicKey, ownMusic } from 'tyran://shared/theme.js';
 import { spectrumHook, addSpectrumSource } from './visualizer.js';
 import { t, LOCALE } from 'tyran://shared/i18n.js';
+import { F, feedsPanel, unread } from './feeds.js';
+import { calendarPanel } from './calendar.js';
 
 const MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 const BUILTIN = [
@@ -18,6 +20,10 @@ const BUILTIN = [
   { id: 'notes', title: t('Ghi chú nhanh'), icon: 'note' },
   { id: 'ost', title: t('Nhạc nền (nhạc sảnh Blue Archive, nhạc riêng của hình nền)'), icon: 'music' },
   { id: 'apps', title: t('Ứng dụng trên máy'), icon: 'apps' },
+  // (on the rail once a feed is followed: feeds.js)
+  { id: 'feeds', title: t('Tin RSS'), icon: 'rss', when: () => F.feeds.length > 0, badge: () => unread() },
+  // (on the rail while Lịch is on: Settings → Lịch, calendar.js)
+  { id: 'calendar', title: t('Lịch'), icon: 'calendar', when: () => !!S.settings.calendar?.on },
 ];
 const OST_PLAYLIST = 'https://music.youtube.com/playlist?list=PLh6Ws4Fpphfqr7VL72Q6HK5Ole9YI54hv';
 const webviews = new Map();
@@ -76,7 +82,9 @@ export function renderRail() {
   const rail = $('#sidebar-rail');
   rail.innerHTML = '';
   for (const p of BUILTIN) {
-    rail.append(railBtn(p.id, p.title, icon(p.icon, 18)));
+    if (p.when && !p.when() && panelId !== p.id) continue;
+    const n = p.badge?.() || 0;
+    rail.append(railBtn(p.id, p.title, icon(p.icon, 18) + (n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : '')));
   }
   rail.append(h('div', { class: 'rail-sep' }));
   // the computer's apps pinned here: a press starts one
@@ -168,7 +176,7 @@ export function showPanel(id = 'bookmarks') {
   const head = h('div', { class: 'panel-head' }, h('b', { text: builtin.title }));
   const body = h('div', { class: 'panel-body' });
   box.append(head, body);
-  ({ bookmarks: bookmarksPanel, history: historyPanel, downloads: downloadsPanel, notes: notesPanel, apps: appsPanel })[builtin.id](body, head);
+  ({ bookmarks: bookmarksPanel, history: historyPanel, downloads: downloadsPanel, notes: notesPanel, apps: appsPanel, feeds: feedsPanel, calendar: calendarPanel })[builtin.id](body, head);
 }
 
 // ---------------------------------------------------------------- the computer's apps
@@ -1195,6 +1203,17 @@ function paintPlay() {
   ost.play.title = playing ? t('Dừng nhạc nền') : t('Phát nhạc nền');
 }
 on('settings', lobbyMusic);
+// (Tin RSS: its button comes with the first feed followed, with the items not opened yet; Lịch's with
+// its switch)
+on('feeds:changed', debounce(() => renderRail(), 150));
+// (a reminder pressed: main/calendar.js)
+api.on('calendar:open', () => S.settings.calendar?.on && openSidebar('calendar'));
+let calendarOn = null;
+on('settings', () => {
+  const now = !!S.settings.calendar?.on;
+  if (calendarOn !== null && now !== calendarOn) renderRail();
+  calendarOn = now;
+});
 on('lobby-open', lobbyMusic);
 on('other-audio', lobbyMusic);
 on('music-play', () => playMusic(true)); // (the stopped bar pressed: commands.js)

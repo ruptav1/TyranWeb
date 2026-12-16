@@ -3,7 +3,7 @@
 // privacy.siteShields = { [site]: { ads, https, fingerprint, cookies, params, notices, popups, linkskip } }:
 // each one true or false for that site's pages (and its subdomains'), over the setting in Settings →
 // Quyền riêng tư; one not there follows that setting. A site the shield is off for altogether
-// (Bảo vệ trên …: privacy.adblockOff) gets none of them. A switch put back to what Settings says
+// (Bảo vệ trên …: privacy.adblockOff) gets none of them but linkskip. A switch put back to what Settings says
 // takes the site's own choice away (ipc.js: shields:set).
 const data = require('./data');
 
@@ -49,14 +49,18 @@ function own(key, url, p = privacy()) {
 }
 
 const setting = (key, p = privacy()) => SETTING[key](p);
+// (not a protection: the shield turned off for a site, often for a shortener that asks for its ads,
+// leaves Vượt link rút gọn as it is there)
+const KEEPS = new Set(['linkskip']);
+const shieldOff = (key, url) => !KEEPS.has(key) && isOff(url);
 // `key` on the page at `url` (`base`: what it is where the site made no choice, the setting by default)
 function want(key, url, base = setting(key)) {
-  if (isOff(url)) return false;
+  if (shieldOff(key, url)) return false;
   const v = own(key, url);
   return typeof v === 'boolean' ? v : base;
 }
 // turned off for that page's site, by the shield or by its own switch
-const offFor = (key, url) => isOff(url) || own(key, url) === false;
+const offFor = (key, url) => shieldOff(key, url) || own(key, url) === false;
 // some site made a choice for it (the requests then have to be looked at one by one)
 const mixed = (key, p = privacy()) => Object.values(p.siteShields || {}).some((o) => typeof o?.[key] === 'boolean');
 // on anywhere at all: in Settings, or for a site (its steps must then run)

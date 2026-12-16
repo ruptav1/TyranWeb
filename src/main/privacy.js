@@ -95,6 +95,7 @@ function apply(ses, privacy) {
   step(ses, 'onBeforeRequest', 'debounce', privacy.debounce || privacy.deAmp || links ? tracking.debounceStep : null);
   step(ses, 'onBeforeRequest', 'params', privacy.stripParams || links ? tracking.paramsStep : null);
   step(ses, 'onBeforeSendHeaders', 'lang', privacy.languages ? require('./fingerprint').langStep : null);
+  require('./safebrowse').apply(ses, privacy); // (Chặn trang lừa đảo)
 }
 
 // For the tab's error page: the http:// address of a page HTTPS-only asked for over https:// ('' none).

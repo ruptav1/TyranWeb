@@ -2,7 +2,7 @@
 // Preload for the browser shell (tyran://app). Exposes a small, typed IPC bridge.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const EVENTS = new Set([
+const EVENTS = new Set(['reader:able', 'limits:over', 'calendar:changed', 'calendar:open', 'safe:blocked', 
   'settings:changed', 'shortcuts:changed', 'bookmarks:changed', 'history:changed',
   'downloads:update', 'downloads:done', 'downloads:changed', 'downloads:threat', 'scan:open', 'tab:focusKey', 'popups:caught',
   'tab:open', 'command', 'nav:side', 'translate:state', 'perm:request', 'adblock:count', 'win:state', 'win:placement', 'share:request', 'share:tab', 'closed:cleared', 'audio:other', 'media:found', 'grab:tool', 'manga:hint', 'tabs:adopt', 'win:mergeInto', 'adblock:engine', 'vpn:routed', 'vpn:changed', 'cursor:changed', 'extensions:changed', 'crx:activate', 'crx:close', 'ext:popup-size', 'linkskip:state',

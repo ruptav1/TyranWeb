@@ -71,11 +71,12 @@ function setupGuest(contents) {
     winOpen.forget(contents.id);
   });
   contents.setWindowOpenHandler(({ url, disposition, features }) => {
-    // (Chặn tab tự nhảy: a page opening one by itself keeps it out of sight - main/popupguard.js)
-    const verdict = popupGuard.judge(contents, { url, features });
-    if (verdict === 'catch') popupGuard.keep(contents, url);
-    if (verdict !== 'allow') return { action: 'deny' };
     const isPopup = disposition === 'new-window' && !!features;
+    // (Chặn tab tự nhảy: a page opening one by itself keeps it out of sight - main/popupguard.js)
+    const verdict = popupGuard.judge(contents, { url, popup: isPopup });
+    if (verdict === 'catch') popupGuard.keep(contents, url);
+    if (verdict !== 'allow' && verdict !== 'watch') return { action: 'deny' };
+    if (verdict === 'watch') popupGuard.expect(contents, url, isPopup || url === 'about:blank');
     if (isPopup || url === 'about:blank') {
       return {
         action: 'allow',
@@ -113,11 +114,20 @@ function setupGuest(contents) {
     require('./manga').watch(contents);
   }
 
+  // (a window this page opened, watched when it may be sent on to an ad - main/popupguard.js)
+  contents.on('did-create-window', (win) => popupGuard.windowOpened(contents, win.webContents, () => !win.isDestroyed() && win.destroy()));
+
   // Web pages may not navigate to internal tyran:// pages (the address bar still can:
   // loadURL does not emit will-navigate).
   contents.on('will-navigate', (e) => {
     const from = contents.getURL();
-    if ((e.url || '').startsWith('tyran:') && from && !from.startsWith('tyran:')) e.preventDefault();
+    if ((e.url || '').startsWith('tyran:') && from && !from.startsWith('tyran:')) return e.preventDefault();
+    // (Chặn tab tự nhảy: the tab itself sent to an ad as the page opens one, or on a press of nothing)
+    if (contents.getType() !== 'webview' || e.isMainFrame === false) return;
+    const verdict = popupGuard.judgeNav(contents, e.url || '');
+    if (verdict === 'allow') return;
+    e.preventDefault();
+    if (verdict === 'catch') popupGuard.keep(contents, e.url);
   });
   contents.on('will-frame-navigate', (e) => {
     if ((e.url || '').startsWith('tyran:') && !e.isMainFrame) e.preventDefault();
@@ -167,6 +177,7 @@ app.on('web-contents-created', (event, contents) => {
       return;
     }
     tabHistory.claim(params); // (a tab given back its back/forward list)
+    require('./bgmedia').claim(params); // (Video ở tab mở nền: opened in the background)
     delete prefs.preloadURL;
     prefs.preload = WEBVIEW_PRELOAD;
     prefs.nodeIntegration = false;
@@ -201,7 +212,10 @@ app.on('web-contents-created', (event, contents) => {
   if (type === 'webview' && contents.session === sessions.wallpaper()) setupWallpaperGuest(contents);
   else if (type === 'webview' || (type === 'window' && contents.session !== session.defaultSession)) {
     if (type === 'webview') tabHistory.adopt(contents);
+    if (type === 'webview') require('./bgmedia').adopt(contents);
+    if (type === 'webview') require('./popupguard').adopt(contents); // (Chặn tab tự nhảy: a tab it watches)
     if (type === 'webview') require('./linkskip').watch(contents); // (Vượt link rút gọn: the destination held back)
+    if (type === 'webview') require('./reader').watch(contents); // (Chế độ đọc: whether its page has an article)
     require('./sniffer').guest(contents); // (Truy tìm video: its list starts again with each page)
     otherSound.watch(contents); // (its sound pauses the new tab page's music)
     setupGuest(contents);

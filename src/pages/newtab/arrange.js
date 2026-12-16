@@ -28,6 +28,7 @@ const BLOCKS = {
   search: { sel: '#search', name: () => t('Ô tìm kiếm'), wide: 260 },
   dial: { sel: '#dial', name: () => t('Lối tắt'), wide: 120 },
   weather: { sel: '#weather', name: () => t('Thời tiết') },
+  calendar: { sel: '#calendar', name: () => t('Sắp tới') },
 };
 const NAMES = Object.keys(BLOCKS);
 
