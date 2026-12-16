@@ -2,9 +2,17 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.97/TyranWeb-1.1.97-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.98/TyranWeb-1.1.98-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.98:
+- **Skip link shorteners, on a button**: turn on Settings → Privacy → Skip link shorteners (off by default; it is in the address bar shield too). On an ad-style shortener page a button shows up in the toolbar with the final link, instead of the page going there by itself: click the link to copy it, or open it in a new tab or a new window. Pages with a captcha wait for you, and task-based shorteners are left alone.
+- **Faster downloads**: big files are split over several connections (Settings → General → Speed up downloads, 4, 8 or 16 connections per file), and other downloads from the same site are not held up meanwhile. Download rows show the speed and how many connections are working.
+- **Downloads fix themselves**: an interrupted download resumes on its own, and one that stops moving is picked up again in the same row (Resume stalled downloads automatically).
+- **Keep downloading after closing**: closing TyranWeb while something downloads asks whether to keep running in the background (it waits in the tray and quits when the downloads are done), quit and cancel the downloads, or cancel.
+- **Where a download came from**: the link button on each row in Downloads shows the page it came from, the redirects and the file's address.
+- Fix: closing a tab in a tab group goes to the group's tab you looked at last, not to its first tab.
 
 New in 1.1.97:
 - **Translate pages in place, like Chrome**: right-click a page → Translate page to…, ⋯ → Translate…, or the translate button in the address bar (it shows when a page is in another language). The page is translated right where it is, in the same tab, instead of opening Google Translate in a new one, and it keeps working (videos keep playing). Text on screen is translated first, the rest as you scroll, and what the page adds later (YouTube comments, feeds) too; line breaks in comments are kept.

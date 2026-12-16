@@ -22,6 +22,8 @@ const ALWAYS = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock'
 let broadcast = () => {};
 const pendingPermissions = new Map();
 const liveDownloads = new Map();
+// (downloads that stopped moving, asked for again from the start: their row, place and tries kept)
+const refetch = new Map(); // url → { id, path, fixes }
 
 function cleanUserAgent(ua) {
   return ua.replace(/\s(tyranweb|TyranWeb|Electron)\/\S+/g, '');
@@ -201,12 +203,38 @@ function serializeDownload(id, item, extra = {}) {
     scan: require('./filescan').scanOf(id), // (Defender's verdict: Kiểm tra tệp tải về)
     canResume: item.canResume(),
     startTime: Math.round(item.getStartTime() * 1000),
+    speed: item.getState() === 'progressing' && !item.isPaused() ? item.getCurrentBytesPerSecond() : 0,
     ...extra,
   };
 }
 
+// Where a download came from (Tải xuống → Nguồn gốc): the page it was asked for on, and the addresses
+// it went through to the file (its redirects)
+function sourceOf(item, wc) {
+  let page = null;
+  try {
+    if (wc && !wc.isDestroyed() && /^https?:/i.test(wc.getURL())) page = { url: wc.getURL(), title: wc.getTitle() };
+  } catch {
+    page = null;
+  }
+  let chain = [];
+  try {
+    chain = item.getURLChain().filter((u) => /^https?:/i.test(u)).slice(-12);
+  } catch {
+    chain = [];
+  }
+  return { source: page, chain };
+}
+
 function setupDownloads(ses, isPrivate) {
   ses.on('will-download', (event, item, wc) => {
+    const again = refetch.get(item.getURL());
+    // (a file a shortener's page sends by itself: its address shown under the toolbar's Vượt link
+    // button instead, main/linkskip.js)
+    if (!again && require('./linkskip').holdDownload(item, wc)) {
+      event.preventDefault();
+      return;
+    }
     // (a file asked for through Đổi vị trí's Tor: asked for again on this computer's own network,
     // at its full speed, the user's choice; its host goes straight out for a while: main/vpn.js)
     const vpn = require('./vpn');
@@ -220,21 +248,86 @@ function setupDownloads(ses, isPrivate) {
     }
     const g = data.settings.data.general;
     const dir = g.downloadDir && fs.existsSync(g.downloadDir) ? g.downloadDir : app.getPath('downloads');
-    if (!g.askDownloadLocation) item.setSavePath(uniquePath(dir, item.getFilename()));
+    if (again) {
+      refetch.delete(item.getURL());
+      item.setSavePath(uniquePath(path.dirname(again.path), path.basename(again.path)));
+    } else if (!g.askDownloadLocation) item.setSavePath(uniquePath(dir, item.getFilename()));
     else item.setSaveDialogOptions({ defaultPath: path.join(dir, item.getFilename()) });
 
-    const id = data.uid('d');
+    const id = again?.id || data.uid('d');
     liveDownloads.set(id, item);
+    const origin = sourceOf(item, wc);
+    const ref = origin.source?.url || '';
     let last = 0;
     const push = (force) => {
       const now = Date.now();
       if (!force && now - last < 250) return;
       last = now;
-      broadcast('downloads:update', serializeDownload(id, item, { private: isPrivate }));
+      broadcast('downloads:update', serializeDownload(id, item, { private: isPrivate, ...origin }));
     };
     push(true);
+    // Tăng tốc độ tải: a big file from a server that sends it in pieces is handed over to
+    // main/dlfast.js (several connections; its row stays), once its path is known. Tự nối lại khi tải
+    // bị đứng: a download broken off is resumed, one that stopped moving is asked for again (handed
+    // over the same way where the server allows, else from the start).
+    let handed = false;
+    const handOver = async (many) => {
+      const fast = require('./dlfast');
+      const total = item.getTotalBytes();
+      const url = item.getURL();
+      const file = item.getSavePath();
+      if (handed || !file || !fast.wanted(item) || !(await fast.ranged(ses, url, ref, total))) return false;
+      if (handed || !['progressing', 'interrupted'].includes(item.getState())) return false;
+      handed = true;
+      liveDownloads.delete(id);
+      clearInterval(dog);
+      item.cancel();
+      const job = await fast.start({ id, url, file, total, ses, ref, mime: item.getMimeType(), private: isPrivate, startTime: Math.round(item.getStartTime() * 1000), many, extra: origin });
+      if (!job) broadcast('downloads:update', serializeDownload(id, item, { state: 'interrupted', private: isPrivate, ...origin }));
+      return true;
+    };
+    let tried = false;
+    let moved = { bytes: -1, at: Date.now() };
+    let fixes = again?.fixes || 0;
+    const STUCK = 30000;
+    const dog = setInterval(async () => {
+      const st = item.getState();
+      if (handed || st === 'completed' || st === 'cancelled') return clearInterval(dog);
+      if (!data.settings.data.general.downloadAutoFix) return;
+      const now = Date.now();
+      if (st === 'interrupted') {
+        // (broken off: resumed, waiting longer each time; not a file Windows Defender took away)
+        const scan = require('./filescan').scanOf(id)?.state;
+        if (['threat', 'removed'].includes(scan) || fixes >= 6 || now - moved.at < 8000 * 2 ** fixes) return;
+        fixes++;
+        moved = { bytes: item.getReceivedBytes(), at: now };
+        if (item.canResume()) item.resume();
+        return;
+      }
+      if (item.isPaused() || item.getReceivedBytes() !== moved.bytes) return void (moved = { bytes: item.getReceivedBytes(), at: now });
+      if (now - moved.at < STUCK || fixes >= 6) return;
+      fixes++;
+      moved.at = now;
+      if (await handOver(!!data.settings.data.general.downloadBoost)) return;
+      // (a server that sends it only whole: asked for again from the start)
+      if (handed || item.getState() !== 'progressing') return;
+      handed = true;
+      liveDownloads.delete(id);
+      clearInterval(dog);
+      const url = item.getURL();
+      refetch.set(url, { id, path: item.getSavePath(), fixes });
+      setTimeout(() => refetch.delete(url), 60000);
+      item.cancel();
+      if (wc && !wc.isDestroyed()) wc.downloadURL(url, ref ? { headers: { Referer: ref } } : undefined);
+      else ses.downloadURL(url);
+    }, 5000);
     let broke = false;
     item.on('updated', (e, state) => {
+      if (handed) return;
+      if (!tried && item.getSavePath() && state === 'progressing') {
+        tried = true;
+        if (data.settings.data.general.downloadBoost) handOver(true);
+      }
       push(false);
       // (broken off, maybe by Defender taking the file away: Chromium tells it here, not in 'done')
       if (state === 'interrupted' && !broke) {
@@ -243,8 +336,10 @@ function setupDownloads(ses, isPrivate) {
       }
     });
     item.once('done', (e, state) => {
+      clearInterval(dog);
+      if (handed) return; // (main/dlfast.js has it now, or it was asked for again)
       liveDownloads.delete(id);
-      const record = serializeDownload(id, item, { state, endTime: Date.now(), private: isPrivate });
+      const record = serializeDownload(id, item, { state, endTime: Date.now(), private: isPrivate, ...origin });
       if (!isPrivate && item.getSavePath()) {
         data.downloadStore.data.items.unshift(record);
         data.downloadStore.data.items.splice(500);
@@ -259,9 +354,17 @@ function setupDownloads(ses, isPrivate) {
   });
 }
 
+// the downloads still going (Chromium's and TyranWeb's own): quitting while downloading, main/dlkeep.js
+function activeDownloads() {
+  const live = [...liveDownloads.entries()].filter(([, item]) => ['progressing', 'interrupted'].includes(item.getState())).map(([id, item]) => ({ id, filename: item.getFilename() }));
+  return [...live, ...require('./dljobs').active().map((r) => ({ id: r.id, filename: r.filename }))];
+}
+
 function downloadsList() {
   const live = [...liveDownloads.entries()].map(([id, item]) => serializeDownload(id, item));
-  return [...live, ...data.downloadStore.data.items];
+  // (and those TyranWeb fetches itself: main/dljobs.js)
+  const own = require('./dljobs').active();
+  return [...live, ...own, ...data.downloadStore.data.items];
 }
 
 async function downloadAction(id, action) {
@@ -269,8 +372,8 @@ async function downloadAction(id, action) {
   const record = data.downloadStore.data.items.find((d) => d.id === id);
   const file = item ? item.getSavePath() : record?.path;
   switch (action) {
-    case 'pause': item?.pause(); break;
-    case 'resume': if (item?.canResume()) item.resume(); break;
+    case 'pause': if (item) item.pause(); else require('./dljobs').pause(id); break;
+    case 'resume': if (item) { if (item.canResume()) item.resume(); } else require('./dljobs').resume(id); break;
     case 'cancel': if (item) item.cancel(); else require('./dljobs').cancel(id); break; // (one TyranWeb makes itself: a stream, a post, a Pixiv animation)
     case 'open':
       // (not a file a threat was found in; a program still being scanned once it is found clean)
@@ -428,6 +531,7 @@ module.exports = {
   respondPermission,
   respondShare,
   downloadsList,
+  activeDownloads,
   downloadAction,
   clearDownloads,
   setAdblock,

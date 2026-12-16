@@ -69,6 +69,21 @@ module.exports = function devshot() {
     ipcMain.handle('dev:saveAnswers', (e, list) => answers.push(...(list || []).map(String)));
     ipcMain.handle('dev:saveAsked', () => asked);
   }
+  // the message boxes answered by the test (Đang tải {0} tệp: main/dlkeep.js): dev:boxAnswers([n, ...])
+  // gives the buttons pressed in the next ones, in turn; each one asked is logged
+  {
+    const { dialog, ipcMain } = require('electron');
+    const answers = [];
+    const real = dialog.showMessageBox.bind(dialog);
+    dialog.showMessageBox = async (...args) => {
+      const o = args.find((a) => a && typeof a === 'object' && Array.isArray(a.buttons)) || {};
+      if (!answers.length) return real(...args);
+      const response = answers.shift();
+      console.log('[shot-box]', JSON.stringify({ message: o.message, detail: o.detail, buttons: o.buttons, response }));
+      return { response, checkboxChecked: false };
+    };
+    ipcMain.handle('dev:boxAnswers', (e, list) => answers.push(...(list || []).map(Number)));
+  }
   // TYRAN_SHOT_MARK=<file>: written when a step says so (dev:mark), for a tool outside waiting on it
   require('electron').ipcMain.handle('dev:mark', (e, text = '') => process.env.TYRAN_SHOT_MARK && fs.writeFileSync(process.env.TYRAN_SHOT_MARK, String(text)));
   let done = false;

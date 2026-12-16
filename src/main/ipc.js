@@ -315,6 +315,15 @@ function register({ onSettings } = {}) {
   handle('translate:start', translate.start, { uiOnly: true });
   handle('translate:stop', translate.stop, { uiOnly: true });
   handle('translate:state', translate.state, { uiOnly: true });
+  // Vượt link rút gọn (main/linkskip.js): asked by the pages themselves (preload/webview.js); the
+  // toolbar's button asks what a tab's page is, and opens the destination in a window of its own
+  require('./linkskip').register();
+  handle('linkskip:get', (e, wcId) => require('./linkskip').stateOf(guestOf(e, wcId).id), { uiOnly: true });
+  handle('win:openUrl', (e, url) => {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || url.length > 8192) return false;
+    windows.createWindow({ url });
+    return true;
+  }, { uiOnly: true });
   // a file dropped on a page that did not take it (preload/webview.js): it opens in that tab, any
   // others in new tabs beside it, as in Chrome
   ipcMain.handle('guest:openFiles', (e, paths) => {

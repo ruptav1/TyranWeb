@@ -1097,6 +1097,69 @@ body.lobby #app {
   text-align: center;
   pointer-events: none;
 }
+/* Vượt link rút gọn: the toolbar's button, shown on a shortener's page and marked once its
+   destination is found, and its popover (the link to copy, open in a tab or a window): linkskip.js */
+#toolbar > .tb-linkskip.ready {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.ls-pop {
+  width: 360px;
+}
+.ls-pop .pop-head {
+  margin-bottom: 10px;
+}
+.ls-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.ls-link:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.ls-link:disabled {
+  justify-content: center;
+  cursor: default;
+}
+.ls-link.copied {
+  border-color: var(--accent);
+}
+.ls-link > svg {
+  flex: none;
+  color: var(--text-2);
+}
+.ls-url {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-all;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+.ls-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ls-actions .btn {
+  flex: 1;
+}
 /* the address bar's shield (the ad blocker on this site) and VPN (Đổi vị trí, Tor): shields.js */
 .omni-shield {
   position: relative;

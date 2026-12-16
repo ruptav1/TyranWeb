@@ -2185,6 +2185,11 @@ function general() {
         if (d) set('general.downloadDir', d).then(refresh);
       }, { cls: 'small' })),
       row(t('Hỏi nơi lưu mỗi lần tải'), '', sw('general.askDownloadLocation')),
+      // (main/dlfast.js, main/sessions.js, main/dlkeep.js)
+      row(t('Tăng tốc độ tải'), '', sw('general.downloadBoost')),
+      row(t('Số kết nối mỗi tệp'), '', select('general.downloadConnections', [[4, '4'], [8, '8'], [16, '16']])),
+      row(t('Tự nối lại khi tải bị đứng'), '', sw('general.downloadAutoFix')),
+      row(t('Hỏi trước khi thoát lúc đang tải'), '', sw('general.downloadAskQuit')),
       row(t('Kiểm tra tệp tải về'), '', sw('general.scanDownloads')),
       row(t('Mở tab kết quả khi tải xong'), '', select('general.scanTab', [['risky', t('Có')], ['off', t('Không')]])),
       vtKeyRow(),
@@ -2289,6 +2294,8 @@ function privacy() {
       adblockEngine(),
       // (tabs pages open by themselves kept in Lịch sử → Tab tự mở: main/popupguard.js)
       row(t('Chặn tab tự nhảy'), '', sw('privacy.popupGuard')),
+      // (shorteners' countdown pages gone through: preload/webview.js, main/linkskip.js)
+      row(t('Vượt link rút gọn'), '', sw('privacy.linkSkip')),
       row(t('Gửi tín hiệu “Không theo dõi”'), '', sw('privacy.doNotTrack')),
       row(t('Chặn cookie bên thứ ba'), '', sw('privacy.blockThirdPartyCookies')),
       row(t('Chỉ dùng HTTPS'), '', sw('privacy.httpsOnly')),

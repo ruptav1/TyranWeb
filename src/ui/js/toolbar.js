@@ -9,6 +9,7 @@ import { icon } from 'tyran://shared/icons.js';
 import { EXT, extensionsPopover } from './extensions.js';
 import { t } from 'tyran://shared/i18n.js';
 import { mediaPopover } from './grab.js';
+import { linkskipPopover, askState } from './linkskip.js';
 
 export const TOOLBAR_ITEMS = {
   back: { label: t('Quay lại'), icon: 'back', cmd: 'nav.back' },
@@ -16,6 +17,7 @@ export const TOOLBAR_ITEMS = {
   reload: { label: t('Tải lại'), icon: 'reload', cmd: 'nav.reload' },
   home: { label: t('Trang chủ'), icon: 'home', cmd: 'nav.home' },
   omnibox: { label: t('Thanh địa chỉ') },
+  linkskip: { label: t('Vượt link rút gọn'), icon: 'link' },
   media: { label: t('Tải video'), icon: 'video' },
   downloads: { label: t('Tải xuống'), icon: 'download' },
   split: { label: t('Chia đôi màn hình'), icon: 'split', cmd: 'split.toggle' },
@@ -55,6 +57,8 @@ export function renderToolbar(force = false) {
   // (Tải video: where the adblock button was (now in the address bar), else before the menu; unless
   // the user hid it. Its badge counts the page's videos)
   if (!order.includes('media')) order.splice(order.includes('adblock') ? order.indexOf('adblock') + 1 : Math.max(0, order.indexOf('menu')), 0, 'media');
+  // (Vượt link rút gọn: before Tải video, unless the user hid it; shown only on a shortener's page)
+  if (!order.includes('linkskip')) order.splice(Math.max(0, order.indexOf('media')), 0, 'linkskip');
   for (const id of Object.keys(TOOLBAR_ITEMS)) if (!order.includes(id)) order.push(id), hidden.add(id);
   hidden.delete('omnibox');
   hidden.delete('menu');
@@ -74,6 +78,7 @@ export function renderToolbar(force = false) {
       el = h('button', { class: `icon-btn tb-${id}`, title: keys ? `${def.label} (${keys})` : def.label, html: icon(def.icon, 17) });
       if (id === 'menu') el.addEventListener('click', () => openMainMenu(el));
       else if (id === 'media') el.addEventListener('click', () => mediaPopover(el));
+      else if (id === 'linkskip') el.addEventListener('click', () => linkskipPopover(el));
       else if (id === 'extensions') el.addEventListener('click', () => extensionsPopover(el));
       else if (id === 'reload') el.addEventListener('click', () => run(active()?.loading ? 'nav.stop' : 'nav.reload'));
       else el.addEventListener('click', () => run(def.cmd));
@@ -103,6 +108,13 @@ export function syncToolbar() {
     const n = tab?.media || 0;
     btns.media.innerHTML = icon('video', 17) + (n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : '');
   }
+  if (btns.linkskip) {
+    askState(tab);
+    const ls = tab?.linkskip;
+    btns.linkskip.style.display = ls ? '' : 'none';
+    // (its destination found: marked)
+    btns.linkskip.classList.toggle('ready', !!ls?.link);
+  }
   if (btns.split) btns.split.classList.toggle('on', !!T.split && (T.split.a === T.activeId || T.split.b === T.activeId));
   if (btns.sidebar) btns.sidebar.classList.toggle('on', !!S.settings.layout.sidebarOpen);
 }
@@ -119,6 +131,7 @@ api.on('media:found', ({ wcId, count }) => {
 });
 
 on('active', syncToolbar);
+on('linkskip', syncToolbar);
 on('tab:update', (t) => t.id === T.activeId && syncToolbar());
 on('settings', () => {
   renderToolbar();

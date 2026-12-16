@@ -109,7 +109,9 @@ function createWindow({ isPrivate = false, restore = null, url = null, closed = 
 
   // (the last window closing: its tabs are kept with their histories as they are now; any window closed
   // goes into the history of tab groups, unless its tabs went to another window)
-  win.on('close', () => {
+  win.on('close', (e) => {
+    // (the last window, while files are downloading: asked first, main/dlkeep.js)
+    if (require('./dlkeep').closing(win, e)) return;
     if (isPrivate) return;
     saveSession({ fresh: true });
     const entry = windows.get(win.id);
@@ -227,8 +229,10 @@ function removeClosed(id) {
   data.sessionStore.save();
 }
 
-function setQuitting() {
-  quitting = true;
+// (false: TyranWeb back from running in the background with its downloads, main/dlkeep.js)
+function setQuitting(v = true) {
+  quitting = v;
+  if (!v) recordedAll = false;
 }
 
 function applyChrome(win, { symbolColor, height }) {

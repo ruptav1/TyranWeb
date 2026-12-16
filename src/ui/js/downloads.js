@@ -86,7 +86,9 @@ function statusText(d) {
   if (d.unit === 'pages') return pagesStatus(d);
   if (d.state === 'progressing') {
     const pct = d.totalBytes ? Math.round((d.receivedBytes / d.totalBytes) * 100) + '% · ' : '';
-    return `${d.paused ? t('Tạm dừng · ') : ''}${pct}${fmtBytes(d.receivedBytes)}${d.totalBytes ? ' / ' + fmtBytes(d.totalBytes) : ''}`;
+    // (how fast, over how many connections: Tăng tốc độ tải, main/dlfast.js)
+    const pace = [d.speed > 0 && !d.paused ? `${fmtBytes(d.speed)}/s` : '', d.parts > 1 && !d.paused ? t('{0} kết nối', d.parts) : ''].filter(Boolean).join(' · ');
+    return `${d.paused ? t('Tạm dừng · ') : ''}${pct}${fmtBytes(d.receivedBytes)}${d.totalBytes ? ' / ' + fmtBytes(d.totalBytes) : ''}${pace ? ' · ' + pace : ''}`;
   }
   if (d.state === 'completed') return [t('Hoàn tất · {0}', fmtBytes(d.totalBytes || d.receivedBytes)), scanText(d.scan)].filter(Boolean).join(' · ');
   if (d.state === 'cancelled') return t('Đã hủy');

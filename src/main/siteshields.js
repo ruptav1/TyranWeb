@@ -1,13 +1,13 @@
 'use strict';
 // Shields site by site (the address bar's shield: a switch for each protection on the page's site).
-// privacy.siteShields = { [site]: { ads, https, fingerprint, cookies, params, notices, popups } }:
+// privacy.siteShields = { [site]: { ads, https, fingerprint, cookies, params, notices, popups, linkskip } }:
 // each one true or false for that site's pages (and its subdomains'), over the setting in Settings →
 // Quyền riêng tư; one not there follows that setting. A site the shield is off for altogether
 // (Bảo vệ trên …: privacy.adblockOff) gets none of them. A switch put back to what Settings says
 // takes the site's own choice away (ipc.js: shields:set).
 const data = require('./data');
 
-const KEYS = ['ads', 'https', 'fingerprint', 'cookies', 'params', 'notices', 'popups'];
+const KEYS = ['ads', 'https', 'fingerprint', 'cookies', 'params', 'notices', 'popups', 'linkskip'];
 // the setting each one follows
 const SETTING = {
   ads: (p) => !!p.adblock,
@@ -17,6 +17,7 @@ const SETTING = {
   params: (p) => !!(p.stripParams || p.debounce),
   notices: (p) => !!p.cookieNotices,
   popups: (p) => p.popupGuard !== false,
+  linkskip: (p) => !!p.linkSkip, // (Vượt link rút gọn: main/linkskip.js)
 };
 
 const privacy = () => data.settings.data.privacy;

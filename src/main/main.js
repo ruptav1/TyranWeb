@@ -201,6 +201,7 @@ app.on('web-contents-created', (event, contents) => {
   if (type === 'webview' && contents.session === sessions.wallpaper()) setupWallpaperGuest(contents);
   else if (type === 'webview' || (type === 'window' && contents.session !== session.defaultSession)) {
     if (type === 'webview') tabHistory.adopt(contents);
+    if (type === 'webview') require('./linkskip').watch(contents); // (Vượt link rút gọn: the destination held back)
     require('./sniffer').guest(contents); // (Truy tìm video: its list starts again with each page)
     otherSound.watch(contents); // (its sound pauses the new tab page's music)
     setupGuest(contents);
@@ -233,8 +234,11 @@ async function randomLobby() {
 }
 
 function startup() {
+  openWindows(openUrlFromArgs(process.argv));
+}
+// the windows as they were (at start, and back from running in the background: main/dlkeep.js)
+function openWindows(url = null) {
   const s = data.settings.data;
-  const url = openUrlFromArgs(process.argv);
   const saved = data.sessionStore.data.windows || [];
   // (the tabs closed before quitting go to the first window: Ctrl+Shift+T reopens them there)
   if (s.general.startup === 'restore' && saved.length) {
@@ -246,6 +250,8 @@ function startup() {
 
 app.on('second-instance', (event, argv) => {
   const url = openUrlFromArgs(argv);
+  // (running in the background with its downloads: its windows back, main/dlkeep.js)
+  if (require('./dlkeep').unpark(url)) return;
   const entry = [...windows.windows.values()].find((w) => !w.private);
   if (!entry) return windows.createWindow({ url });
   if (entry.win.isMinimized()) entry.win.restore();
@@ -280,6 +286,7 @@ app.whenReady().then(async () => {
   otherSound.init(ipc.broadcast);
   require('./dljobs').init(ipc.broadcast);
   require('./filescan').init(ipc.broadcast); // (Kiểm tra tệp tải về)
+  require('./dlkeep').init({ reopen: openWindows }); // (closing while downloading)
   require('./tools').init((name, at) => ipc.broadcast('grab:tool', { name, at }));
   mark('sessions+extensions');
   await randomLobby();
@@ -293,6 +300,8 @@ app.whenReady().then(async () => {
 
 let cleaned = false;
 app.on('before-quit', async (e) => {
+  // (files still downloading: asked first, main/dlkeep.js)
+  if (require('./dlkeep').quitting(e)) return;
   windows.saveSession({ fresh: true }); // (each open tab's history as it is now: where its pages are scrolled to)
   windows.recordAll(); // (the windows open now, as groups in Lịch sử → Nhóm tab)
   windows.setQuitting();
@@ -311,6 +320,7 @@ app.on('before-quit', async (e) => {
 
 app.on('window-all-closed', () => {
   data.flushAll();
+  if (require('./dlkeep').parked()) return; // (its downloads going on in the background)
   app.quit();
 });
 

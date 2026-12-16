@@ -10,6 +10,27 @@ const fmtBytes = (n) => {
 };
 
 let items = [];
+const opened = new Set(); // (rows whose Nguồn gốc is shown)
+
+// a download going: how fast, over how many connections (Tăng tốc độ tải: main/dlfast.js)
+const pace = (d) => [d.speed > 0 && !d.paused ? `${fmtBytes(d.speed)}/s` : '', d.parts > 1 && !d.paused ? t('{0} kết nối', d.parts) : ''].filter(Boolean).join(' · ');
+// Nguồn gốc: the page the file was asked for on, the addresses it went through, the file's own
+function originOf(d) {
+  const box = h('div', { class: 'dl-origin' });
+  const line = (label, ...values) => box.append(h('div', { class: 'dl-o-row' }, h('span', { class: 'dl-o-k', text: label }), h('div', { class: 'dl-o-v' }, ...values)));
+  if (d.source?.url) {
+    const a = h('a', { href: '#', text: d.source.title ? `${d.source.title} — ${d.source.url}` : d.source.url, title: d.source.url });
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      openUrl(d.source.url, true);
+    });
+    line(t('Trang'), a);
+  }
+  const hops = (d.chain || []).filter((u) => u !== d.url);
+  if (hops.length) line(t('Chuyển hướng'), ...hops.map((u) => h('div', { text: u })));
+  line(t('Tệp'), h('div', { text: d.url || '' }));
+  return box;
+}
 
 // Kiểm tra tệp tải về (main/filescan.js): what Windows Defender said, and the row's colour (none
 // while downloading, yellow paused, green done, red cancelled, failed or with a threat in it)
@@ -59,7 +80,7 @@ function render() {
     const pct = pages ? (d.pagesTotal ? Math.round((d.pagesDone / d.pagesTotal) * 100) : 0) : d.totalBytes ? Math.round((d.receivedBytes / d.totalBytes) * 100) : 0;
     const status =
       pages ? [pagesStatus(d), d.state === 'completed' ? scanText(d.scan) : ''].filter(Boolean).join(' · ') :
-      d.state === 'progressing' ? `${d.paused ? t('Tạm dừng · ') : ''}${pct}% · ${fmtBytes(d.receivedBytes)} / ${fmtBytes(d.totalBytes)}` :
+      d.state === 'progressing' ? [`${d.paused ? t('Tạm dừng · ') : ''}${pct}% · ${fmtBytes(d.receivedBytes)} / ${fmtBytes(d.totalBytes)}`, pace(d)].filter(Boolean).join(' · ') :
       d.state === 'completed' ? [fmtBytes(d.totalBytes || d.receivedBytes), scanText(d.scan), new Date(d.endTime || d.startTime).toLocaleString(LOCALE)].filter(Boolean).join(' · ') :
       d.state === 'cancelled' ? t('Đã hủy') : [t('Thất bại'), scanText(d.scan)].filter(Boolean).join(' · ');
     const actions = [];
@@ -70,6 +91,7 @@ function render() {
       if (d.scan) actions.push(['result', 'shield', t('Kết quả kiểm tra')]);
       if (d.scan?.state !== 'removed') actions.push(['show', 'folder', t('Mở thư mục')]);
     } else if (!flagged(d)) actions.push(['retry', 'reload', t('Tải lại')]); // (not one Defender stopped)
+    if (d.source?.url || d.chain?.length) actions.unshift(['origin', 'link', t('Nguồn gốc')]);
     if (d.state !== 'progressing') actions.push(['remove', 'x', t('Xóa khỏi danh sách')]);
     const mood = tone(d);
     // (a finished one can be dragged out: into a page, onto the tabs, into a folder: main/sessions.js downloadDrag)
@@ -91,6 +113,10 @@ function render() {
       <span class="li-actions" style="opacity:1">${actions.map(([a, ic, t]) => `<button class="icon-btn" data-act="${a}" title="${t}">${icon(ic, 15)}</button>`).join('')}</span>`;
     item.addEventListener('click', async (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'origin') {
+        opened.has(d.id) ? opened.delete(d.id) : opened.add(d.id);
+        return render();
+      }
       if (act === 'result') return openUrl('tyran://scan/?id=' + encodeURIComponent(d.id), true);
       if (act === 'retry' && pages) return openUrl(d.url, true); // (a comic chapter: its page opened again, to download it from there)
       let r = null;
@@ -100,6 +126,7 @@ function render() {
       if (act === 'remove') load();
     });
     list.append(item);
+    if (opened.has(d.id)) list.append(originOf(d));
   }
   if (!shown.length) list.innerHTML = `<div class="empty"><span class="kao">(｡･ω･｡)</span>${q ? t('Không tìm thấy tệp nào') : t('Chưa tải xuống gì cả')}</div>`;
 }

@@ -85,6 +85,39 @@
   background: var(--accent);
   border-radius: 4px;
 }
+/* Tải xuống → Nguồn gốc: where a file came from, under its row */
+.dl-origin {
+  display: grid;
+  gap: 6px;
+  margin: -2px 0 8px 46px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  font-size: 12.5px;
+}
+.dl-o-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 10px;
+}
+.dl-o-k {
+  color: var(--text-3);
+}
+.dl-o-v {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dl-o-v a {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+.dl-o-v a:hover {
+  text-decoration: underline;
+}
 /* Tải xuống: yellow paused, green done, red cancelled, failed or with a threat in it */
 .list-item.dl-done {
   background: rgba(63, 178, 127, 0.12);

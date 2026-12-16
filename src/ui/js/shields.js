@@ -141,7 +141,8 @@ export async function shieldPopover(anchor) {
     item('cookies', t('Chặn cookie bên thứ ba'), ''),
     item('params', t('Bỏ tham số theo dõi trong link'), t('fbclid, gclid… và trang chuyển hướng theo dõi')),
     item('notices', t('Ẩn bảng hỏi cookie'), ''),
-    item('popups', t('Chặn tab tự nhảy'), '')
+    item('popups', t('Chặn tab tự nhảy'), ''),
+    item('linkskip', t('Vượt link rút gọn'), '')
   );
   const settingsBtn = h('button', { class: 'btn small', text: t('Cài đặt Shields') });
   settingsBtn.addEventListener('click', () => {

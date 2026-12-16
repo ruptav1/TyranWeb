@@ -368,9 +368,9 @@ export function activate(id, { focus = true } = {}) {
   const tab = byId(id);
   if (!tab) return;
   const prev = active();
-  if (prev && prev !== tab) prev.lastActive = Date.now();
+  if (prev && prev !== tab) prev.lastActive = prev.seenAt = Date.now();
   T.activeId = id;
-  tab.lastActive = Date.now();
+  tab.lastActive = tab.seenAt = Date.now(); // (seenAt: only a tab the user has looked at has one)
   T.openGroup = tab.group || null; // (its group's row shown; none for a tab of no group)
   if (tab.sleeping) mount(tab);
   layoutPanes();
@@ -510,8 +510,11 @@ export function closeTab(id, { force = false, moved = false } = {}) {
   }
   if (T.activeId === id) {
     const opener = tab.openerId && byId(tab.openerId);
-    // (one of its group's tabs while it has any: the one after it, else the one before)
-    const kin = tab.group && (T.list[i]?.group === tab.group ? T.list[i] : T.list[i - 1]?.group === tab.group ? T.list[i - 1] : null);
+    // (one of its group's tabs while it has any: the one of them the user looked at last; one never
+    // looked at yet, the one after it, else the one before)
+    const group = tab.group ? T.list.filter((x) => x.group === tab.group) : [];
+    const seen = group.filter((x) => x.seenAt).sort((a, b) => b.seenAt - a.seenAt)[0];
+    const kin = tab.group && (seen || (T.list[i]?.group === tab.group ? T.list[i] : T.list[i - 1]?.group === tab.group ? T.list[i - 1] : null));
     const next = kin || (T.list[i] && T.list[i].openerId === tab.openerId && tab.openerId ? T.list[i] : opener || T.list[Math.min(i, T.list.length - 1)]);
     activate(next.id);
   } else {

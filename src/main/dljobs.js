@@ -10,6 +10,8 @@ const { app } = require('electron');
 const data = require('./data');
 
 const jobs = new Map(); // record id → its cancel
+const controls = new Map(); // record id → { pause, resume, rec } (the jobs that can stop and go on)
+const live = new Map(); // record id → its record, while it goes (Tải xuống's list, opened meanwhile)
 let broadcast = () => {};
 
 function dir() {
@@ -33,10 +35,13 @@ function unique(file) {
   return out;
 }
 
-// start({ url, filename, path, mime, totalBytes, private, cancel, extra }) → { rec, update(fields), finish(state, fields) }
+// start({ url, filename, path, mime, totalBytes, private, cancel, pause, resume, id, startTime, extra })
+//   → { rec, update(fields), finish(state, fields) }
+// (pause / resume: a job that can stop and go on - main/dlfast.js; id, startTime: a download of
+// Chromium's handed over to it keeps its row)
 function start(o) {
   const rec = {
-    id: data.uid('d'),
+    id: o.id || data.uid('d'),
     url: o.url,
     filename: o.filename || path.basename(o.path || '') || 'video',
     path: o.path || '',
@@ -45,13 +50,15 @@ function start(o) {
     receivedBytes: 0,
     state: 'progressing',
     paused: false,
-    canResume: false,
-    startTime: Date.now(),
+    canResume: !!o.pause,
+    startTime: o.startTime || Date.now(),
     private: !!o.private,
     ...(o.extra || {}), // (a comic chapter's: unit 'pages', its label, pictures done / in all / failed - main/manga.js)
   };
   let told = 0;
   if (o.cancel) jobs.set(rec.id, o.cancel);
+  live.set(rec.id, rec);
+  if (o.pause) controls.set(rec.id, { pause: o.pause, resume: o.resume, rec });
   broadcast('downloads:update', { ...rec });
   return {
     rec,
@@ -65,6 +72,8 @@ function start(o) {
     },
     finish(state, fields = {}) {
       jobs.delete(rec.id);
+      controls.delete(rec.id);
+      live.delete(rec.id);
       Object.assign(rec, fields, { state, endTime: Date.now() });
       if (rec.path) rec.filename = path.basename(rec.path);
       if (state === 'completed' && !rec.totalBytes) rec.totalBytes = rec.receivedBytes;
@@ -89,8 +98,23 @@ function cancel(id) {
   return true;
 }
 
+function pause(id) {
+  const c = controls.get(id);
+  if (!c) return false;
+  c.pause();
+  return true;
+}
+function resume(id) {
+  const c = controls.get(id);
+  if (!c) return false;
+  c.resume();
+  return true;
+}
+// the jobs still going: their records (Tải xuống, quitting while downloading: main/dlkeep.js)
+const active = () => [...live.values()].map((r) => ({ ...r }));
+
 function init(b) {
   broadcast = b;
 }
 
-module.exports = { init, dir, safe, unique, start, cancel };
+module.exports = { init, dir, safe, unique, start, cancel, pause, resume, active };

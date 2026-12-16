@@ -19,6 +19,10 @@ const SETTINGS = {
     scanDownloads: true, // finished downloads scanned by Windows Defender (main/filescan.js)
     scanTab: 'risky', // the result page opened when a scanned download is done: 'risky' | 'off'
     vtUpload: 'risky', // files VirusTotal has not seen sent to it: 'risky' (the files scanned) | 'never'
+    downloadBoost: true, // Tăng tốc độ tải: big files over several connections where the server allows (main/dlfast.js)
+    downloadConnections: 8, // ...this many
+    downloadAutoFix: true, // Tự nối lại khi tải bị đứng: broken or stalled downloads started again from where they were
+    downloadAskQuit: true, // closing TyranWeb while downloading asks first: Chạy nền / Thoát / Hủy (main/dlkeep.js)
     checkUpdates: true, // look for a newer TyranWeb on GitHub (main/updates.js)
     backupMedia: false, // backups (Settings → Giới thiệu) hold the wallpapers, videos and music added too
     tabSleepMinutes: 0, // a tab not looked at for this long sleeps (0: never); pinned, playing and shown tabs never
@@ -160,6 +164,8 @@ const SETTINGS = {
     // popups } }, each over its setting here (main/siteshields.js)
     siteShields: {},
     popupGuard: true, // Chặn tab tự nhảy: tabs pages open by themselves kept in Lịch sử → Tab tự mở (main/popupguard.js)
+    // Vượt link rút gọn: shorteners' countdown pages gone through (preload/webview.js, main/linkskip.js)
+    linkSkip: false, // (off until the user turns it on: the user chose so)
     doNotTrack: true,
     blockThirdPartyCookies: false, // (main/privacy.js)
     httpsOnly: false,
