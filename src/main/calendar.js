@@ -318,10 +318,14 @@ function range(from, to) {
   out.sort((a, b) => a.start - b.start || Number(b.allDay) - Number(a.allDay));
   return out;
 }
-const upcoming = (days = 7, max = 6) => {
+// (the next time of each: a daily event once, not every day of the week)
+const seriesOf = (o) => (o.src === 'own' ? o.eventId : o.src === 'sub' ? o.id.slice(0, o.id.lastIndexOf('|')) : o.id);
+const upcoming = (days = 7, max = 5) => {
   const now = Date.now();
+  const seen = new Set();
   return range(now, now + days * DAY)
     .filter((o) => (o.allDay ? o.end > now : o.end > now || o.start > now - 30 * 60e3))
+    .filter((o) => !seen.has(seriesOf(o)) && seen.add(seriesOf(o)))
     .slice(0, max);
 };
 
@@ -405,4 +409,4 @@ function settingsChanged(prev) {
   if (p.on !== c.on || p.anilist !== c.anilist) changed();
 }
 
-module.exports = { apply, settingsChanged, range, upcoming, state, saveEvent, deleteEvent, addSub, setSub, removeSub, refresh, COLORS, _ownIn: ownIn, _parseIcs: parseIcs, _subIn: subIn };
+module.exports = { apply, settingsChanged, range, upcoming, state, saveEvent, deleteEvent, addSub, setSub, removeSub, refresh, COLORS, _ownIn: ownIn, _parseIcs: parseIcs, _subIn: subIn, _remind: remind };

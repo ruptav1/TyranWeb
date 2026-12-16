@@ -7,6 +7,22 @@ import { t } from 'tyran://shared/i18n.js';
 let ctx = null;
 let timer = null;
 let off = null;
+let watching = null;
+
+// (in the corner, under the weather card while it is shown there too)
+function stack() {
+  const { box } = ctx;
+  const w = document.getElementById('weather');
+  if (!w || w.hidden || w.classList.contains('placed')) return void box.style.removeProperty('--cal-top');
+  box.style.setProperty('--cal-top', `${Math.round(w.offsetTop + w.offsetHeight + 12)}px`);
+}
+function watchWeather() {
+  const w = document.getElementById('weather');
+  if (watching || !w) return;
+  watching = new ResizeObserver(stack);
+  watching.observe(w);
+  new MutationObserver(stack).observe(w, { attributes: true, attributeFilter: ['hidden', 'class'] });
+}
 
 export function calendarCard(box, s, opts) {
   ctx = { box, ...opts };
@@ -19,6 +35,7 @@ export function calendarCard(box, s, opts) {
     off = null;
     return;
   }
+  watchWeather();
   if (timer) return void load();
   load();
   timer = setInterval(load, 60e3);
@@ -56,4 +73,5 @@ async function load() {
   }`;
   for (const li of box.querySelectorAll('.up-item.link')) li.addEventListener('click', () => openUrl(list[Number(li.dataset.i)].link));
   box.hidden = false;
+  stack();
 }

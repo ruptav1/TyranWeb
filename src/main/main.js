@@ -216,6 +216,7 @@ app.on('web-contents-created', (event, contents) => {
     if (type === 'webview') require('./popupguard').adopt(contents); // (Chặn tab tự nhảy: a tab it watches)
     if (type === 'webview') require('./linkskip').watch(contents); // (Vượt link rút gọn: the destination held back)
     if (type === 'webview') require('./reader').watch(contents); // (Chế độ đọc: whether its page has an article)
+    if (type === 'webview') require('./limits').adopt(contents); // (Giới hạn tốc độ mạng: each tab)
     require('./sniffer').guest(contents); // (Truy tìm video: its list starts again with each page)
     otherSound.watch(contents); // (its sound pauses the new tab page's music)
     setupGuest(contents);

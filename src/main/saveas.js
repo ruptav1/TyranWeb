@@ -537,12 +537,13 @@ function saveMedia(win, wc, { url, kind, to = '' } = {}) {
 
 // ---------------------------------------------------------------- Lưu trang thành…
 // all of the page as one picture (Chromium draws what is below the window too), else what is in sight
-// (the tab's DevTools open: it cannot be asked then)
+// (the tab's DevTools open: it cannot be asked then). Its debugger may be Giới hạn tốc độ mạng's
+// already (main/limits.js): asked through it, and left to it.
 async function wholePage(wc) {
   const dbg = wc.debugger;
+  const own = !dbg.isAttached();
   try {
-    if (dbg.isAttached()) throw new Error('busy');
-    dbg.attach('1.3');
+    if (own) dbg.attach('1.3');
   } catch {
     return wc.capturePage();
   }
@@ -560,7 +561,7 @@ async function wholePage(wc) {
     return wc.capturePage();
   } finally {
     try {
-      dbg.detach();
+      if (own) dbg.detach();
     } catch {
       /* (gone) */
     }

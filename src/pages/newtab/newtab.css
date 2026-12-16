@@ -1419,11 +1419,12 @@ body:has(#live-tools > :not([hidden])) #weather:not(.placed) {
 }
 
 /* ---------------------------------------------------------------- Lịch: Sắp tới (upcoming.js)
-   a frosted card in the bottom-right corner, until it is placed elsewhere ("Sắp xếp") */
+   a frosted card in the top-right corner, under the row of buttons there (and under the weather card
+   when it is shown: --cal-top), until it is placed elsewhere ("Sắp xếp") */
 #calendar {
   position: fixed;
+  top: var(--cal-top, 62px);
   right: 18px;
-  bottom: 64px;
   z-index: 2;
   width: 272px;
   padding: 14px 16px 12px;
@@ -1441,7 +1442,9 @@ body:has(#live-tools > :not([hidden])) #weather:not(.placed) {
 }
 #calendar.placed {
   right: auto !important;
-  bottom: auto !important;
+}
+body:has(#live-tools > :not([hidden])) #calendar:not(.placed) {
+  top: var(--cal-top, 102px);
 }
 .up-title {
   margin-bottom: 8px;
