@@ -2,9 +2,19 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.98/TyranWeb-1.1.98-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.99/TyranWeb-1.1.99-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.99:
+- **Reader mode**: on an article a book shows up in the address bar (or press F9). The page opens as clean text, without ads, menus or scripts. The book also changes the background (light, pink, sepia, dark), the font, the size and the width.
+- **RSS feeds**: when a page has a feed, the RSS chip in the address bar follows it. Followed feeds get their own panel in the sidebar, with the items you have not opened yet in bold; they are read again every half hour. RSS, Atom and JSON Feed.
+- **Calendar (off by default)**: turn it on in Settings → Calendar. It is a panel in the sidebar with a month view and your own events (all-day or at a time, repeating every day, week, month or year, with a colour and a note), and it reminds you before they start. It can also follow .ics calendars (Google Calendar or Outlook links, webcal://) and the airing times of the anime on your AniList lists, and show an Upcoming card on the new tab page.
+- **Block phishing and malware sites** (on, Settings → Privacy): a page on the phishing-filter list (from OpenPhish and PhishTank) or on URLhaus is not opened. A warning page says which list has it, with a way back and a way in anyway.
+- **Performance limits** (Settings → General → Performance): a RAM limit puts background tabs to sleep once TyranWeb uses more; a network speed limit for every tab (128 KB/s to 20 MB/s); and the tab you are viewing can get the CPU first.
+- **Videos in background tabs wait**: a video opened in a background tab (middle click, Ctrl+click) no longer plays, with sound, before you open the tab, as in Chrome. Settings → General → Tabs → Videos in background tabs: Wait until the tab is opened, or Play right away.
+- **Stop tabs opening by themselves catches more**: pages that open a blank tab and only then send it to an ad, or push the tab you are viewing to another page as they open a new one, are caught too. Caught tabs go to History → Self-opened tabs without loading.
+- **Skip link shorteners** works on Adshrink (once you have done the page's own "I am human" check), and stays on for a site when you turn its shield off.
 
 New in 1.1.98:
 - **Skip link shorteners, on a button**: turn on Settings → Privacy → Skip link shorteners (off by default; it is in the address bar shield too). On an ad-style shortener page a button shows up in the toolbar with the final link, instead of the page going there by itself: click the link to copy it, or open it in a new tab or a new window. Pages with a captcha wait for you, and task-based shorteners are left alone.
