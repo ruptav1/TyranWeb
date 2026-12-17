@@ -2,9 +2,12 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.100/TyranWeb-1.1.100-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.2.0/TyranWeb-1.2.0-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.2.0:
+- **Close buttons stay on narrow tabs**: with many tabs open, or a few beside collapsed tab groups, the close button could stick out of a tab or disappear at the end of the tab strip. Each tab now fits itself to its own width: with its title when there is room, else its icon only. The tab you are viewing always keeps its close button; the others close with a middle click, as in Chrome.
 
 New in 1.1.100:
 - **Fix: TyranWeb not opening after an update**: an update made in the app could leave the old TyranWeb.exe beside the new files when something still kept it in use (such as a video download), and TyranWeb would then not open. Updates now go in all at once or not at all: if a file cannot be replaced, the version you had is put back and opens again.
