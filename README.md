@@ -2,9 +2,13 @@ halo halo 👋 👋, this is my web browser with cool UI and some features, feel
 
 Dont like chromium? Try Wings: https://github.com/ruptav1/Wings
 
-[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.99/TyranWeb-1.1.99-win-x64.zip)
+[Download TyranWeb](https://github.com/ruptav1/TyranWeb/releases/download/v1.1.100/TyranWeb-1.1.100-win-x64.zip)
 
 [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+New in 1.1.100:
+- **Fix: TyranWeb not opening after an update**: an update made in the app could leave the old TyranWeb.exe beside the new files when something still kept it in use (such as a video download), and TyranWeb would then not open. Updates now go in all at once or not at all: if a file cannot be replaced, the version you had is put back and opens again.
+- If TyranWeb 1.1.99 does not open after updating in the app, download TyranWeb-1.1.100-win-x64.zip and unzip it over your TyranWeb folder. Your data is kept: it is in a separate folder.
 
 New in 1.1.99:
 - **Reader mode**: on an article a book shows up in the address bar (or press F9). The page opens as clean text, without ads, menus or scripts. The book also changes the background (light, pink, sepia, dark), the font, the size and the width.
