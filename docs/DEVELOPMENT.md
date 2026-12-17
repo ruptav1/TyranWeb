@@ -196,6 +196,13 @@ Thư viện npm ghim đúng phiên bản trong `package.json`; chế độ đọ
   (`-c.directories.output=dist/next`) rồi thêm `-From 'dist\next\win-unpacked'`.
 - Phần cập nhật trong app (`src/main/updates.js`) đọc GitHub Releases của repo trong `package.json` →
   `updates.github` và so phiên bản theo số: sau 1.1.91 phải là 1.1.92 trở lên (1.1.100 vẫn mới hơn, còn 1.1.9 bị coi là cũ hơn).
+  Khi cài, một script PowerShell chờ TyranWeb và mọi chương trình chạy từ thư mục của nó tắt, đổi tên
+  từng file cũ (`.tyranold<giờ>`, đổi tên được cả file đang bị giữ), chép file mới vào, so `TyranWeb.exe`
+  và `resources\app.asar` với bản tải về; lỗi thì trả file cũ về chỗ và mở bản cũ. Lý do: exe mang mã
+  của đúng `app.asar` đi cùng (fuse asar integrity), lệch nhau là app không mở ("Integrity check failed
+  for asar archive"), như lần cập nhật 1.1.98 → 1.1.99 bằng robocopy bỏ sót exe đang bị giữ (rất có thể bởi
+  yt-dlp, vì nó chạy TyranWeb.exe làm Node). File cũ còn bị giữ thì xóa lúc mở app lần sau. Nhật ký:
+  `%TEMP%\tyranweb-update.log`.
 - `.github/workflows/windows.yml` build TyranWeb trên máy của GitHub từ mã nguồn trong repo. Đẩy tag
   `v<version>` (đúng version trong `package.json`) thì nó ký `TyranWeb.exe` qua SignPath, nén zip +
   `.sha256` bằng `scripts/release.ps1` rồi tạo một release **nháp** của tag đó; xem lại rồi bấm phát hành.

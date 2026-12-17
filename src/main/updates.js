@@ -3,9 +3,10 @@
 // vX.Y.Z and carries the share zip (TyranWeb-X.Y.Z-win-x64.zip) and its SHA-256
 // (…zip.sha256, both made by scripts/release.js). TyranWeb looks for a newer one at start and twice
 // a day, says so, and only on the user's word downloads it, checks its sum, unpacks it beside, and
-// starts again: a small PowerShell script waits for TyranWeb to close, copies the new files over the
-// app folder and opens it. The user's data is elsewhere (data.js) and is not touched. Only for the
-// built app, and only where its folder can be written (else the release page opens instead).
+// starts again: a small PowerShell script waits for TyranWeb to close, puts the new files in place of
+// the old ones (all of them or none: install) and opens it. The user's data is elsewhere (data.js)
+// and is not touched. Only for the built app, and only where its folder can be written (else the
+// release page opens instead).
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -127,7 +128,15 @@ async function download() {
   return state;
 }
 
-// TyranWeb closes; the script copies the new files over it once it is gone, and opens it again
+// TyranWeb closes; the script puts the new version in once it is gone, and opens it again.
+// All of it or none of it: TyranWeb.exe carries the hash of its resources\app.asar (the asar
+// integrity fuse) and will not start beside another one, as it did once when a copy skipped the
+// exe, still held by a program run from it (likely yt-dlp: it runs TyranWeb.exe as its Node), while
+// every other file was replaced. So each old file is first moved aside under another name, which
+// Windows allows for a program file in use too, the new ones are copied in under the free names,
+// and the exe and the asar are checked against the download; if anything fails the old files go
+// back and the old version opens. What is moved aside is deleted after, or at the next start (tidy)
+// when still in use. (%TEMP%\tyranweb-update.log says how it went.)
 function install() {
   if (state.stage !== 'ready' || !staged) return false;
   const exe = process.execPath;
@@ -135,14 +144,55 @@ function install() {
   const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
   fs.writeFileSync(
     script,
-    [
-      `$p = Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue`,
-      'if ($p) { $p.WaitForExit(60000) | Out-Null }',
-      'Start-Sleep -Milliseconds 500',
-      `robocopy ${q(staged)} ${q(appDir())} /E /R:5 /W:1 /NFL /NDL /NJH /NJS | Out-Null`,
-      process.env.TYRAN_SHOT ? "" : `Start-Process -FilePath ${q(exe)}`,
-      `Remove-Item -LiteralPath ${q(path.dirname(staged))} -Recurse -Force -ErrorAction SilentlyContinue`,
-    ].join('\r\n'),
+    // (with a BOM: Windows PowerShell reads a file without one in the ANSI code page, and the paths
+    // may have letters outside it)
+    '﻿' +
+      [
+        "$ErrorActionPreference = 'Stop'",
+        `$app = ${q(appDir())}`,
+        `$new = ${q(staged)}`,
+        `$log = ${q(path.join(os.tmpdir(), 'tyranweb-update.log'))}`,
+        "function Say($m) { try { Add-Content -LiteralPath $log -Value ((Get-Date -Format 'HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {} }",
+        `try { Set-Content -LiteralPath $log -Value ${q(`TyranWeb ${app.getVersion()} -> ${state.latest}`)} -Encoding UTF8 } catch {}`,
+        // TyranWeb, then whatever still runs from its folder (its helpers), for up to half a minute more
+        `$p = Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue`,
+        'if ($p) { $p.WaitForExit(60000) | Out-Null }',
+        "function Busy { @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($app + '\\', [StringComparison]::OrdinalIgnoreCase) }) }",
+        '$until = (Get-Date).AddSeconds(30)',
+        'while ((Busy).Count -gt 0 -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }',
+        "foreach ($b in Busy) { Say ('still running: ' + $b.ProcessId + ' ' + $b.CommandLine) }",
+        "$tag = '.tyranold' + (Get-Date -Format 'yyyyMMddHHmmss')",
+        '$files = @(Get-ChildItem -LiteralPath $new -Recurse -File | ForEach-Object { $_.FullName.Substring($new.Length + 1) })',
+        "$check = @($files | Where-Object { $_ -eq 'TyranWeb.exe' -or $_ -eq 'resources\\app.asar' })",
+        '$moved = New-Object System.Collections.Generic.List[string]',
+        '$added = New-Object System.Collections.Generic.List[string]',
+        'function Undo {',
+        '  foreach ($f in $added) { Remove-Item -LiteralPath (Join-Path $app $f) -Force -ErrorAction SilentlyContinue }',
+        '  foreach ($f in $moved) { $d = Join-Path $app $f; Move-Item -LiteralPath ($d + $tag) -Destination $d -Force -ErrorAction SilentlyContinue }',
+        '  $added.Clear(); $moved.Clear()',
+        '}',
+        '$done = $false',
+        'for ($try = 1; $try -le 20 -and -not $done; $try++) {',
+        '  try {',
+        '    foreach ($f in $files) { $d = Join-Path $app $f; if (Test-Path -LiteralPath $d) { Move-Item -LiteralPath $d -Destination ($d + $tag); $moved.Add($f) } }',
+        '    foreach ($f in $files) {',
+        '      $d = Join-Path $app $f; $dir = Split-Path -Parent $d',
+        '      if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }',
+        '      Copy-Item -LiteralPath (Join-Path $new $f) -Destination $d; $added.Add($f)',
+        '    }',
+        "    foreach ($f in $check) { if ((Get-FileHash -LiteralPath (Join-Path $new $f)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $app $f)).Hash) { throw ($f + ' is not the one downloaded') } }",
+        '    $done = $true',
+        "  } catch { Say ('try ' + $try + ': ' + $_.Exception.Message); Undo; Start-Sleep -Seconds 3 }",
+        '}',
+        'if ($done) {',
+        "  Say ('updated: ' + $files.Count + ' files')",
+        '  foreach ($f in $moved) { Remove-Item -LiteralPath ((Join-Path $app $f) + $tag) -Force -ErrorAction SilentlyContinue }',
+        "} else { Say 'not updated: the old version is kept' }",
+        process.env.TYRAN_SHOT
+          ? ''
+          : `$run = Join-Path $app 'TyranWeb.exe'; if (-not $done -or -not (Test-Path -LiteralPath $run)) { $run = ${q(exe)} }; try { Start-Process -FilePath $run } catch { Say $_.Exception.Message }`,
+        `Remove-Item -LiteralPath ${q(path.dirname(staged))} -Recurse -Force -ErrorAction SilentlyContinue`,
+      ].join('\r\n'),
     'utf8'
   );
   // Started by Windows' WMI service rather than as TyranWeb's own child: a launcher that ends every
@@ -155,9 +205,22 @@ function install() {
   return true;
 }
 
+// (an update's old files it could not delete, being in use then: see install)
+function tidy(dir = appDir()) {
+  fs.readdir(dir, { withFileTypes: true }, (err, list) => {
+    if (err) return;
+    for (const e of list) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) tidy(p);
+      else if (/\.tyranold\d*$/.test(e.name)) fs.rm(p, { force: true }, () => {});
+    }
+  });
+}
+
 // at start (after a while) and twice a day; `changed` hears every step
 function init(changed) {
   if (changed) onChange = changed;
+  if (app.isPackaged) setTimeout(() => tidy(), 20e3);
   if (!app.isPackaged || !REPO) return;
   setTimeout(check, 30e3);
   setInterval(check, 12 * 3600e3);
