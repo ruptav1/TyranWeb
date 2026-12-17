@@ -1185,6 +1185,7 @@ export function renderStrip() {
   // (the elements of tabs closed and of groups gone)
   for (const [id, el] of T.els)
     if (!byId(id)) {
+      fitObs.unobserve(el);
       el.remove();
       T.els.delete(id);
     }
@@ -1193,15 +1194,37 @@ export function renderStrip() {
       el.remove();
       gels.delete(id);
     }
-  // very many tabs: icons only (like Chrome)
-  const items = main.filter((el) => el !== T.kids && !el.classList.contains('pinned')).length;
-  const room = T.strip.getBoundingClientRect().width - T.list.filter((x) => x.pinned).length * 45 - 40;
-  T.strip.classList.toggle('narrow', items > 0 && room / items < 84);
+  // (very many tabs: icons only, like Chrome, each tab by its own width: fitTab)
 }
 
 function revealActive() {
   const el = T.els.get(T.activeId);
   (el?.isConnected ? el : gels.get(active()?.group))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+// How much of a tab is shown, from its own width as the strip lays it out (many tabs, groups, the
+// window's size): 'full' with its title; 'icon' without it, the close button only on the tab being
+// viewed (the others close with a middle click), as in Chrome; 'tight' where even that does not fit:
+// the tab being viewed shows only its close button, the others only their icon. (A tab could be
+// made narrower than its parts before, and its close button stuck out of it or was cut off.)
+// Horizontal tabs only: vertical ones have their own layout.
+const FIT_FULL = 80; // 11 + icon 16 + 8 + title 12 + 8 + close 20 + 5
+const FIT_ICON = 52; // 4 + icon 16 + 8 + close 20 + 4
+const fitObs = new ResizeObserver((list) => {
+  for (const e of list) {
+    e.target._w = e.borderBoxSize?.[0]?.inlineSize ?? e.contentRect.width;
+    fitTab(e.target);
+  }
+});
+function fitTab(el) {
+  if (!el._w || el.classList.contains('pinned') || el.closest('#tabstrip.vertical')) {
+    if (el.dataset.fit) delete el.dataset.fit;
+    return;
+  }
+  const audio = el.querySelector('.tab-audio').hidden ? 0 : 28;
+  const incog = el.classList.contains('incognito') ? 21 : 0;
+  const fit = el._w >= FIT_FULL + audio + incog ? 'full' : el._w >= FIT_ICON + audio ? 'icon' : 'tight';
+  if (el.dataset.fit !== fit) el.dataset.fit = fit;
 }
 
 function buildTab(tab) {
@@ -1214,6 +1237,7 @@ function buildTab(tab) {
     h('button', { class: 'tab-audio', tabindex: '-1' }),
     h('button', { class: 'tab-close', tabindex: '-1', title: t('Đóng tab (Ctrl+W)'), html: icon('x', 13) })
   );
+  fitObs.observe(el);
   return el;
 }
 
@@ -1245,6 +1269,7 @@ export function renderTab(tab, el = T.els.get(tab.id)) {
   const showAudio = tab.audible || tab.muted;
   audio.hidden = !showAudio;
   if (showAudio) audio.innerHTML = icon(tab.muted ? 'muted' : 'volume', 13);
+  fitTab(el);
 }
 
 // a group's pill: its colour, the icons of its first tabs, its name, how many tabs it has, a sound

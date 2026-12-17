@@ -563,14 +563,21 @@ body.lobby #app {
   opacity: 1 !important;
   background: var(--active);
 }
-#tabstrip:not(.vertical).narrow .tab-title {
-  display: none;
-}
-#tabstrip:not(.vertical).narrow .tab {
+/* a narrow tab (tabs.js fitTab): no title; the close button only on the tab being viewed; where even
+   that does not fit, the tab being viewed shows only its close button and the others only their icon */
+.tab[data-fit='icon'],
+.tab[data-fit='tight'] {
   justify-content: center;
   padding: 0 4px;
 }
-#tabstrip:not(.vertical).narrow .tab:not(.active) .tab-close {
+.tab[data-fit='icon'] .tab-title,
+.tab[data-fit='tight'] .tab-title,
+.tab[data-fit='icon'] .tab-incog,
+.tab[data-fit='tight'] .tab-incog,
+.tab[data-fit='icon']:not(.active) .tab-close,
+.tab[data-fit='tight']:not(.active) .tab-close,
+.tab[data-fit='tight'] .tab-audio,
+.tab[data-fit='tight'].active .tab-icon {
   display: none;
 }
 /* a tab dragged (tabs.js): it follows the pointer, the others slide out of its way; out of the strip it
