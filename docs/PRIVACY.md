@@ -19,6 +19,7 @@ that browser's files on your computer; nothing is sent anywhere.
 |---|---|---|
 | Update check | api.github.com (this repository's releases) | Settings → About → Check for new versions |
 | Search suggestions: what you type in the address bar, while typing | The search engine you chose (Google, Bing, DuckDuckGo) | Settings → General → Suggestions while typing. Never in private tabs |
+| Regional search translation | When you submit a search with a region selected and translation enabled, TyranWeb sends the phrases to translate and the target language to translate.googleapis.com. Your search engine receives the translated query, or the original if translation fails. | Turn off automatic translation in the region controls or return to the default region. Site filtering works independently. |
 | Ad and tracker blocking filter lists, refreshed every few days | raw.githubusercontent.com (Ghostery's lists; with Brave's lists chosen also easylist.to, secure.fanboy.co.nz, malware-filter.gitlab.io) | Settings → Privacy → Ad blocking |
 | Brave's tracking-parameter and redirect lists, refreshed every few days | raw.githubusercontent.com (brave/adblock-lists) | Settings → Privacy → the switches under Anti-tracking |
 | Download scan | Nothing: Microsoft Defender on your computer scans the file | Settings → General → Scan downloaded files |

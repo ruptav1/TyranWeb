@@ -1,4 +1,4 @@
-TyranWeb 1.2.0 — trình duyệt anime (Windows 10/11, 64-bit)
+TyranWeb 1.2.6 — trình duyệt anime (Windows 10/11, 64-bit)
 ==========================================================
 
 CÁCH CHẠY
@@ -7,6 +7,41 @@ CÁCH CHẠY
 2. Mở TyranWeb.exe trong thư mục vừa giải nén.
 3. Lần đầu Windows có thể hiện "Windows đã bảo vệ PC của bạn" (SmartScreen) vì app chưa
    được ký số: bấm "Thông tin thêm" (More info) → "Vẫn chạy" (Run anyway).
+
+ĐIỂM MỚI TRONG BẢN CỤC BỘ 1.2.6
+- Trong Cài đặt → Hình nền → Video, bật “Âm thanh của video nền” để nghe
+  tiếng gốc nếu video có âm thanh. Kéo thanh âm lượng bên cạnh để điều chỉnh.
+  Chỉ cửa sổ đang dùng phát tiếng. Nhạc nền riêng vẫn có công tắc độc lập.
+
+TÌM KIẾM THEO QUỐC GIA
+- Chọn quốc gia ở Cài đặt → Chung → Kết quả tìm kiếm ở hoặc nhấn biểu tượng
+  vị trí trên thanh địa chỉ khi xem kết quả. Chọn Mặc định để bỏ giới hạn vùng.
+- Khi có vùng, tính năng tự dịch gửi từ khóa qua Google Dịch lúc tìm kiếm.
+  Nguồn được nhận diện tự động. Có thể chọn riêng ngôn ngữ đích của mỗi vùng.
+  Khi dịch lỗi, TyranWeb dùng từ khóa gốc. Đặt cụm từ trong dấu ngoặc kép để giữ nguyên.
+- Bộ lọc vùng dùng tên miền quốc gia và danh sách trang nội địa đã biết,
+  có thể bỏ sót kết quả. Với Google, tìm kiếm mới dùng chế độ Web khi lọc.
+  Có thể tắt lọc và tự dịch độc lập. Hỗ trợ Google, Bing, DuckDuckGo, Brave và Cốc Cốc.
+
+CẤU HÌNH NÂNG CAO
+- tyran://flags cho phép thử các tùy chọn đồ họa, mạng và tab nền sau khi khởi động lại.
+- tyran://config chỉnh gợi ý địa chỉ, tiêu đề, tên nhóm tab và lịch sử. Có hiệu lực sau khi lưu.
+- Đặt lại tất cả chỉ tác động đến trang đang mở. Các tùy chọn dùng chung cho mọi hồ sơ.
+
+CÁC TRANG ẨN KHÁC
+- Gõ tyran://doom vào thanh địa chỉ để chơi Freedoom Phase 1 ngoại tuyến, không có nhạc.
+  Dùng WASD để di chuyển, ← và → để xoay, Space để bắn, E để mở cửa và Esc để mở menu.
+  Nhấp chuột trái trong game để giữ con trỏ và bắn. Rê ngang để xoay, cuộn để đổi vũ khí
+  đang có. Nhấn Esc để thả con trỏ, nhấn lần nữa để mở menu.
+  F2 lưu, F3 tải bản lưu, F4 bật/tắt tiếng và F8 chuyển chế độ toàn màn hình.
+  Có thể thả tệp IWAD tương thích vào trang để chơi. Tải lại trang để về Freedoom.
+- Gõ tyran://badapple để tự phát video cá nhân bằng ký tự ASCII kèm âm thanh.
+  Video nằm trong media\badapple.mp4 của thư mục dữ liệu TyranWeb, tách khỏi bộ cài.
+  Space tạm dừng hoặc phát tiếp, M bật/tắt tiếng, ← và → tua 5 giây, F bật/tắt toàn màn hình.
+- MEGA dùng trình tải xuống của TyranWeb để tránh lỗi quyền ghi tệp createWritable.
+- Bấm Tiện ích → Claude để mở bảng chat bên cạnh trang đang xem. TyranWeb hỗ trợ một phần
+  API tiện ích Chrome nên một số thao tác điều khiển trình duyệt có thể chưa hoạt động.
+- Tab chạy nền tự cập nhật tên khi chuyển trang hoặc khi trang đổi tiêu đề.
 
 CẦN INTERNET CHO
 - Hình nền sảnh Blue Archive (tải trực tiếp từ trình xem ba.svdex.moe của respectZ và từ

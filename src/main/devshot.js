@@ -25,6 +25,7 @@ module.exports = function devshot() {
     wc.on('preload-error', (ev, p, err) => console.log('[preload-error]', p, err));
     wc.on('did-fail-load', (ev, code, desc, url) => console.log('[did-fail-load]', code, desc, url));
   });
+  require('electron').ipcMain.handle('dev:audible', (e) => e.sender.isCurrentlyAudible());
   // what each process uses (CPU % since the last call, memory), with the pages in it: dev:metrics
   require('electron').ipcMain.handle('dev:metrics', () => {
     const pages = webContents.getAllWebContents().map((wc) => ({ pid: wc.getOSProcessId(), kind: wc.getType(), url: wc.getURL().slice(0, 70) }));

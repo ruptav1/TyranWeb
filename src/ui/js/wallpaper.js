@@ -85,6 +85,8 @@ function filterOf(w) {
 async function swap(w, st) {
   const seq = ++swapSeq;
   const root = $('#wallpaper');
+  // The old layer stays mounted during the fade. Its sound must stop immediately.
+  if (current.kind === 'video') current.el.muted = true;
   let layer;
   let ready;
   if (w.type === 'video' && w.video) [layer, ready] = buildVideo(w);
@@ -345,6 +347,7 @@ const liveKey = (w, web = w.web || {}) => JSON.stringify([web.audio, web.model, 
 // made sound (a tab, another program: main/othersound.js), until it is turned on again
 const pageQuiet = (web) => !web?.audio || S.musicStopped;
 on('other-audio', () => {
+  if (current.kind === 'video') return updateMotion();
   if (current.kind !== 'web' || !current.wcId) return;
   try {
     current.el.setAudioMuted(!!current.frozen || pageQuiet(S.settings.wallpaper.web));
@@ -2385,6 +2388,10 @@ export function updateMotion() {
   const run = S.lobby || liveBusy || (visible && (motion === 'always' || (motion === 'focus' && focused) || (motion === 'newtab' && focused && onNewtab)));
   if (current.kind === 'video') {
     const v = current.el;
+    const w = S.settings.wallpaper;
+    v.volume = Math.max(0, Math.min(1, w.videoVolume ?? 0.6));
+    // Even in "always" motion mode only the foreground window supplies audio.
+    v.muted = !(w.type === 'video' && w.videoAudio && run && visible && focused && !S.musicStopped);
     if (run && v.paused) v.play().catch(() => {});
     else if (!run && !v.paused) v.pause();
   } else if (current.wcId && current.frozen === run) {

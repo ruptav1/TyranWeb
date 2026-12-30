@@ -13,6 +13,9 @@ const SETTINGS = {
     customSearchUrl: 'https://www.google.com/search?q=%s',
     searchSuggestions: true,
     searchRegion: '', // the country search results are for (main/searchregion.js); '' the engine's own choice
+    searchTranslate: true, // active only with an explicit region
+    searchLanguages: {}, // optional target language per country
+    searchStrict: true, // restrict results to the selected region
     translateTo: '', // Dịch trang: the language pages are translated to (ui/js/translate.js); '' the interface's own
     askDownloadLocation: false,
     downloadDir: '',
@@ -66,6 +69,8 @@ const SETTINGS = {
     image: 'tyran://assets/wallpapers/clannad-nagisa-sakura.jpg',
     video: 'tyran://assets/wallpapers/videos/arcana-fortune-mate-sakura.mp4',
     videoRate: 1,
+    videoAudio: false, // the video's own track, independent of an assigned song
+    videoVolume: 0.6,
     motion: 'focus', // when video/web backgrounds animate: always | focus | newtab
     // volume: the lobby's overall level; musicVolume / voiceVolume: its song and its voices, on top of it
     // lobbyPick: the lobby at each start: 'fixed' (the one chosen) | 'random' | 'season' (by the season and

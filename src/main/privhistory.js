@@ -278,10 +278,11 @@ function add({ url, title, favicon, tab } = {}) {
   return true;
 }
 
-function update({ url, title, favicon } = {}) {
+function update({ url, title, favicon, tab } = {}) {
   if (!recording() || !head || (!title && !favicon)) return false;
+  const key = tabKey(tab);
   for (let i = recent.length - 1; i >= 0; i--) {
-    if (recent[i].url !== url) continue;
+    if (recent[i].url !== url || (key && recent[i].tab !== key)) continue;
     queue({ k: 'u', id: recent[i].id, ...(title ? { title: String(title).slice(0, 500) } : {}), ...(favicon ? { favicon: iconOf(favicon) } : {}) });
     return true;
   }

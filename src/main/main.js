@@ -35,8 +35,10 @@ mark('modules');
 const WEBVIEW_PRELOAD = path.join(__dirname, '..', 'preload', 'webview.js');
 const ALLOWED_PARTITIONS = new Set([sessions.PARTITION, sessions.PRIVATE_PARTITION]);
 
-app.setAppUserModelId('app.tyranweb.browser');
-app.commandLine.appendSwitch('enable-features', 'OverlayScrollbar');
+// Windows resolves the process group name using the Start Menu shortcut for this ID.
+// Keep the development electron.exe separate from the installed TyranWeb.exe.
+app.setAppUserModelId(app.isPackaged ? 'app.tyranweb.browser' : 'app.tyranweb.browser.dev');
+data.advanced.apply(app);
 if (!data.settings.data.general.smoothScrolling) app.commandLine.appendSwitch('disable-smooth-scrolling');
 
 // ---------- keyboard shortcuts reserved by the browser ----------
@@ -200,7 +202,23 @@ app.on('web-contents-created', (event, contents) => {
     // (its popup told how big its page wants to be as it changes, as Chrome sizes popups)
     // ...and opaque: in a see-through page Chromium draws no backdrop blur, so the frosted panes of a
     // popup (PreMiD's notices over its own page) let the text under them show through
-    if (extOk) Object.assign(prefs, { enablePreferredSizeMode: true, transparent: false });
+    if (extOk) {
+      const panel = params.name === 'panel' || /(?:^|,)\s*tyranpanel=yes(?:,|$)/i.test(params.webpreferences || '');
+      Object.assign(prefs, { enablePreferredSizeMode: !panel, transparent: false });
+      if (panel) {
+        if (params.partition !== sessions.PARTITION) return e.preventDefault();
+        // A panel stays on its own extension. Open external links in regular tabs.
+        contents.once('did-attach-webview', (_event, guest) => {
+          const guard = (ev, link) => {
+            if (ev.isMainFrame === false || ev.url?.startsWith(extPage[0])) return;
+            ev.preventDefault();
+            if (link && /^https?:/i.test(ev.url)) openInTab(guest, ev.url, false);
+          };
+          guest.on('will-navigate', (ev) => guard(ev, true));
+          guest.on('will-redirect', (ev) => guard(ev, false));
+        });
+      }
+    }
   });
   contents.on('did-attach-webview', (e, guest) => {
     tabHistory.attached(guest);

@@ -1,0 +1,41 @@
+body { background: var(--bg); font-size: 14px; }
+main { max-width: 924px; margin: auto; padding: clamp(24px, 6vh, 66px) 24px 48px; }
+header, nav, aside, article, footer, .edit { display: flex; align-items: center; gap: 10px; }
+header img { width: 25px; }
+code { color: var(--text-2); font: 13px Consolas, monospace; }
+h1 { font-size: 30px; letter-spacing: -.6px; margin: 14px 0 4px; }
+p { margin: 4px 0; color: var(--text-2); line-height: 1.55; }
+nav { margin: 24px 0 16px; flex-wrap: wrap; }
+input, select, button { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--field); padding: 9px 12px; min-height: 38px; }
+button, select { cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--hover); }
+button:disabled { opacity: .46; cursor: default; }
+option { background: var(--surface-solid); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#search { flex: 1 1 270px; min-width: 0; }
+.primary, .primary:hover { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.primary:hover { filter: brightness(.94); }
+aside, [aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
+aside { padding: 12px 16px; margin-bottom: 14px; border-radius: var(--radius); justify-content: space-between; }
+[hidden] { display: none; }
+[role=status]:not(:empty) { padding-bottom: 12px; }
+section, dialog { background: var(--surface-solid); border: 1px solid var(--line); border-radius: var(--radius-lg); color: inherit; }
+article { padding: 18px 22px; justify-content: space-between; position: relative; }
+article + article { border-top: 1px solid var(--line); }
+.changed::before { content: ''; position: absolute; left: 0; height: 40%; width: 4px; border-radius: 4px; background: var(--accent); }
+strong { font-size: 16px; font-weight: 600; }
+article p { font-size: 13px; max-width: 520px; }
+article code { font-size: 12px; overflow-wrap: anywhere; }
+.edit { flex: none; }
+.edit input, select { width: 146px; }
+.edit input[type=text] { width: 174px; }
+.undo { font-size: 19px; background: transparent; padding: 3px; width: 36px; border-color: transparent; }
+.empty { text-align: center; padding: 38px 12px; }
+dialog { max-width: min(410px,90vw); padding: 24px; }
+dialog::backdrop { background: #16101e55; }
+footer { justify-content: flex-end; margin-top: 20px; }
+@media(max-width: 720px) {
+  article, aside { flex-direction: column; align-items: stretch; }
+  .edit input, .edit input[type=text], select { flex: 1; min-width: 0; }
+  main { padding-inline: 14px; }
+}

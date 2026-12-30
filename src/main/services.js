@@ -943,9 +943,9 @@ const wallpaperFolder = () => USER_WALLPAPERS;
 // points there, and the app restarts; the old copies are removed as it starts (see data.js). The
 // browser profile (sign-ins such as Google's, cookies, site data, caches) stays where it is. Choosing
 // the profile folder itself brings the data back into it.
-const OWN_DATA = ['settings.json', 'history.json', 'bookmarks.json', 'downloads.json', 'session.json', 'notes.json', 'window-state.json']
+const OWN_DATA = ['advanced.json', 'settings.json', 'history.json', 'bookmarks.json', 'downloads.json', 'session.json', 'notes.json', 'window-state.json']
   .flatMap((f) => [f, f + '.bak'])
-  .concat(['wallpaper-folder.json', 'linked-folders.json', 'adblock-engine.bin', 'adblock-brave.bin', 'brave-adblock', 'live', 'wallpapers', 'cursors', 'extensions']);
+  .concat(['wallpaper-folder.json', 'linked-folders.json', 'adblock-engine.bin', 'adblock-brave.bin', 'brave-adblock', 'live', 'wallpapers', 'media', 'cursors', 'extensions']);
 let moving = false;
 async function moveData(win, onProgress = () => {}) {
   if (moving) throw new Error(t('Đang chuyển dữ liệu'));

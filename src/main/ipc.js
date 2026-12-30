@@ -217,7 +217,11 @@ function register({ onSettings } = {}) {
     return map;
   });
   handle('search:engines', () => enginesNamed());
-  handle('search:regionUrl', (e, url) => require('./searchregion').regionUrl(String(url || '')));
+  handle('search:regionUrl', (e, url, id) => require('./searchregion').regionUrl(String(url || ''), id ? guestOf(e, id) : null), { uiOnly: true });
+  ipcMain.handle('search:filter', (e) => {
+    if (!e.senderFrame || e.senderFrame !== e.sender.mainFrame) return null;
+    return require('./searchregion').filterFor(e.senderFrame.url);
+  });
 
   // ---- history ----
   handle('history:query', (e, q) => data.history.query(q));
@@ -262,6 +266,25 @@ function register({ onSettings } = {}) {
   const fromPage = (e, page) => {
     if (!new RegExp(`^tyran://${page}(?:[/?#]|$)`).test(e.senderFrame?.url || '')) throw new Error('Not allowed');
   };
+  function advancedPage(e) {
+    const page = new URL(e.senderFrame.url).hostname;
+    if (!['flags', 'config'].includes(page) || e.senderFrame !== e.sender.mainFrame) throw Error('Not allowed');
+    return page;
+  }
+  handle('advanced:edit', (e, key, value) => {
+    const result = data.advanced.edit(advancedPage(e), key, value);
+    if (key !== undefined) broadcast('advanced:changed', data.advanced.values);
+    return result;
+  });
+  let restarting = false;
+  handle('advanced:restart', (e) => {
+    if (advancedPage(e) !== 'flags' || !data.advanced.pending() || restarting || process.env.TYRAN_SHOT) return false;
+    if (sessions.activeDownloads().length) return false;
+    restarting = true;
+    app.once('will-quit', () => app.relaunch());
+    setImmediate(() => app.quit());
+    return true;
+  });
   privHistory.onChange = () => broadcast('privhistory:changed');
   handle('privhistory:add', (e, entry) => privHistory.add(entry), { uiOnly: true });
   handle('privhistory:update', (e, entry) => privHistory.update(entry), { uiOnly: true });
@@ -708,6 +731,7 @@ function register({ onSettings } = {}) {
       closed: initial.closed ? data.sessionStore.data.closed || [] : [],
       otherAudio: otherSound.isOther(),
       settings: data.settings.data,
+      advanced: data.advanced.values,
       shortcuts: getShortcuts(data.settings.data.shortcuts),
       engines: enginesNamed(),
       partition: data.PARTITION, // (the profile in use: its sign-ins and site data)

@@ -184,6 +184,8 @@ function permissionsOf(manifest) {
     storage: t('lưu dữ liệu của riêng nó'),
     notifications: t('hiện thông báo'),
     scripting: t('chạy mã trên trang'),
+    sidePanel: t('mở bảng bên'),
+    debugger: t('điều khiển trình duyệt qua API gỡ lỗi'),
     proxy: t('đổi proxy'),
     management: t('quản lý các tiện ích khác'),
     nativeMessaging: t('nói chuyện với chương trình trên máy'),
@@ -201,7 +203,7 @@ function permissionsOf(manifest) {
 const entryOf = (x) => {
   const m = (ses && api().getExtension(x.id)?.manifest) || {};
   // (one that asks for activeTab, which Electron does not grant: the user may let it on every site)
-  return { ...x, loaded: !!(ses && api().getExtension(x.id)), askAccess: !!x.siteAccess || (asksActiveTab(m) && !allHosts(m)) };
+  return { ...x, loaded: !!(ses && api().getExtension(x.id)), sidePanel: hasPanel(m), askAccess: !!x.siteAccess || (asksActiveTab(m) && !allHosts(m)) };
 };
 
 // entry: { id (as loaded), folder (under DIR), storeId (Chrome Web Store), name, version, enabled, icon }
@@ -213,6 +215,12 @@ const load = (entry) => api().loadExtension(folderOf(entry), { allowFileAccess: 
 function init(browsingSession, onChange) {
   ses = browsingSession;
   if (onChange) changed = onChange;
+  api().on('extension-unloaded', (_event, ext) => {
+    grants.delete(ext.id);
+    panelOptions.delete(ext.id);
+    for (const [winId, panel] of panels) if (panel.id === ext.id) closePanel(winId);
+  });
+  api().on('extension-ready', () => changed());
   // the stand-ins for what Electron's extension API lacks (src/preload/crx-shim.js), before any loads
   const shim = path.join(__dirname, '..', 'preload', 'crx-shim.js');
   if (process.env.TYRAN_SHOT) ses.serviceWorkers.on('console-message', (e, d) => console.log('[sw console]', d.message));
@@ -345,11 +353,11 @@ async function capture(extId, sender, windowId, options = {}) {
   if (!ext) throw new Error('No extension');
   const { tabs, focused } = allTabs();
   const win = windowById(windowId)?.id ?? windowOf(sender) ?? focused;
-  const tab = tabs.find((t) => t.windowId === win && t.active) || tabs.find((t) => t.active);
+  const tab = tabs.find((t) => t.windowId === win && t.active);
   if (!tab) throw new Error('No active tab');
   const m = ext.manifest || {};
   const g = grants.get(extId);
-  const ok = allHosts(m) || (m.host_permissions || []).some((p) => matches(p, tab.url)) || (g && g.tabId === tab.id && g.origin === originOf(tab.url));
+  const ok = /^https?:/.test(tab.url) && (allHosts(m) || (asksActiveTab(m) && g && g.tabId === tab.id && g.origin === originOf(tab.url)));
   if (!ok) throw new Error("Either the '<all_urls>' or 'activeTab' permission is required.");
   const img = await contentsById(tab.id).capturePage();
   if (options?.format === 'jpeg') return 'data:image/jpeg;base64,' + img.toJPEG(Math.max(0, Math.min(100, Number(options.quality ?? 92)))).toString('base64');
@@ -408,17 +416,23 @@ const TABS = new Map(); // window id -> [{ wcId, active, pinned, favicon }]
 function setTabs(win, list) {
   if (!win) return;
   const before = TABS.get(win.id) || [];
-  const now = (Array.isArray(list) ? list : []).slice(0, 500);
+  const now = (Array.isArray(list) ? list : []).slice(0, 500).filter((t) => {
+    const wc = contentsById(t?.wcId);
+    return wc && !wc.isDestroyed() && wc.session === ses && wc.hostWebContents === win.webContents;
+  });
   TABS.set(win.id, now);
   if (!before.length && !closedHooked.has(win.id)) {
     closedHooked.add(win.id);
+    const windowId = win.id;
     win.once('closed', () => {
-      for (const t of TABS.get(win.id) || []) tell('onRemoved', Number(t.wcId), { windowId: win.id, isWindowClosing: true });
-      TABS.delete(win.id);
-      closedHooked.delete(win.id);
+      for (const t of TABS.get(windowId) || []) forgetTab(Number(t.wcId), windowId, true);
+      panels.delete(windowId);
+      TABS.delete(windowId);
+      closedHooked.delete(windowId);
     });
   }
   tabEvents(win.id, before, now);
+  refreshPanel(win.id);
 }
 const closedHooked = new Set();
 
@@ -426,17 +440,39 @@ const closedHooked = new Set();
 // onRemoved, see src/preload/crx-shim.js): from the windows' tab lists as they change, and from
 // each tab's page as it loads, moves and is renamed.
 function tell(name, ...args) {
+  sendEvent(null, name, ...args);
+}
+
+// Only the addressed extension receives an action or panel event. Tab metadata is
+// filtered here, before it leaves the main process, for both pages and workers.
+function sendEvent(target, name, ...args) {
   if (!ses) return;
+  const payload = (id) => {
+    if (!id || (target && target !== id)) return null;
+    const ext = api().getExtension(id);
+    if (!ext) return null;
+    if (name === 'onCreated' || name === 'action.onClicked') return [tabFor(ext, args[0])];
+    if (name !== 'onUpdated') return args;
+    const [tabId, change, tab] = args;
+    const visible = tabFor(ext, tab);
+    const info = visible === tab ? change : withoutDetails(change);
+    return Object.keys(info).length ? [tabId, info, visible] : null;
+  };
   for (const wc of webContents.getAllWebContents()) {
-    if (!wc.isDestroyed() && wc.session === ses && wc.getURL().startsWith('chrome-extension://')) wc.send('crx:tab-event', name, ...args);
+    if (wc.isDestroyed() || wc.session !== ses) continue;
+    const a = payload(extIdOf(wc.getURL()));
+    if (a) wc.send('crx:tab-event', name, ...a);
   }
   const running = new Set();
   for (const v of Object.keys(ses.serviceWorkers.getAllRunning?.() || {})) {
     const sw = ses.serviceWorkers.getWorkerFromVersionID(Number(v));
     if (!sw || sw.isDestroyed?.() || !sw.scope.startsWith('chrome-extension://')) continue;
     running.add(sw.scope);
+    const a = payload(extIdOf(sw.scope));
+    if (!a) continue;
     try {
-      sw.send('crx:tab-event', name, ...args);
+      if (waking.has(sw.scope)) wake(sw.scope, name, a);
+      else sw.send('crx:tab-event', name, ...a);
     } catch {
       /* stopping */
     }
@@ -445,7 +481,9 @@ function tell(name, ...args) {
   // Chrome wakes it for its events; else PreMiD never sees Discord send the browser back to it)
   for (const x of api().getAllExtensions?.() || []) {
     const scope = String(x.url || `chrome-extension://${x.id}/`);
-    if (x.manifest?.background?.service_worker && !running.has(scope)) wake(scope, name, args);
+    if (!x.manifest?.background?.service_worker || running.has(scope)) continue;
+    const a = payload(x.id);
+    if (a) wake(scope, name, a);
   }
 }
 const waking = new Map(); // a worker's scope -> the events waiting for it to start
@@ -483,12 +521,21 @@ function watchTab(wc) {
   };
   wc.on('did-start-loading', () => update({ status: 'loading' }));
   wc.on('did-stop-loading', () => update({ status: 'complete' }));
-  wc.on('did-navigate', (e, url) => update({ url }));
+  wc.on('did-navigate', (e, url) => {
+    for (const [key, g] of grants) if (g.tabId === id && g.origin !== originOf(url)) grants.delete(key);
+    update({ url });
+  });
   wc.on('did-navigate-in-page', (e, url, isMainFrame) => isMainFrame && update({ url }));
   wc.on('page-title-updated', (e, title) => update({ title }));
   wc.on('page-favicon-updated', (e, icons) => icons?.[0] && update({ favIconUrl: icons[0] }));
   wc.on('audio-state-changed', (e) => update({ audible: !!e.audible }));
   wc.once('destroyed', () => watched.delete(id));
+}
+function forgetTab(id, windowId, isWindowClosing) {
+  for (const [key, g] of grants) if (g.tabId === id) grants.delete(key);
+  for (const opts of panelOptions.values()) opts.tabs.delete(id);
+  if (panels.get(windowId)?.tabId === id) closePanel(windowId);
+  tell('onRemoved', id, { windowId, isWindowClosing });
 }
 function tabEvents(windowId, before, now) {
   const had = new Map(before.map((t) => [Number(t.wcId), t]));
@@ -507,10 +554,13 @@ function tabEvents(windowId, before, now) {
       }
     }
   }
-  for (const [id] of had) if (!has.has(id)) tell('onRemoved', id, { windowId, isWindowClosing: false });
+  for (const [id] of had) if (!has.has(id)) forgetTab(id, windowId, false);
   const was = before.find((t) => t.active);
   const is = now.find((t) => t.active);
-  if (is && Number(is.wcId) !== Number(was?.wcId)) tell('onActivated', { tabId: Number(is.wcId), windowId });
+  if (is && Number(is.wcId) !== Number(was?.wcId)) {
+    tell('onActivated', { tabId: Number(is.wcId), windowId });
+    tell('onHighlighted', { tabIds: [Number(is.wcId)], windowId });
+  }
   for (const t of now) {
     const p = had.get(Number(t.wcId));
     if (p && p.pinned !== t.pinned) {
@@ -526,8 +576,31 @@ const matches = (pattern, url) => {
   return re.test(url);
 };
 
+function withoutDetails({ url, title, favIconUrl, pendingUrl, ...rest }) {
+  return rest;
+}
+function tabFor(ext, tab) {
+  const m = ext.manifest || {};
+  if (m.permissions?.includes('tabs') || extIdOf(tab.url) === ext.id) return tab;
+  if (/^https?:/.test(tab.url)) {
+    const g = grants.get(ext.id);
+    if (asksActiveTab(m) && g?.tabId === tab.id && g.origin === originOf(tab.url)) return tab;
+    const url = new URL(tab.url);
+    const hosts = m.manifest_version === 2 ? m.permissions : m.host_permissions;
+    if (hosts?.some((p) => {
+      if (p === '<all_urls>') return true;
+      const match = /^(\*|https?):\/\/([^/]+)\//i.exec(p);
+      if (!match || (match[1] !== '*' && match[1] + ':' !== url.protocol)) return false;
+      const host = match[2].toLowerCase();
+      return host === '*' || host === url.hostname || (host.startsWith('*.') && (url.hostname === host.slice(2) || url.hostname.endsWith(host.slice(1))));
+    })) return tab;
+  }
+  return withoutDetails(tab);
+}
+
 function allTabs() {
-  const focused = BrowserWindow.getFocusedWindow()?.id ?? [...TABS.keys()][0];
+  const id = BrowserWindow.getFocusedWindow()?.id;
+  const focused = TABS.has(id) ? id : [...TABS.keys()][0];
   const out = [];
   for (const [windowId, list] of TABS) {
     list.forEach((t, index) => {
@@ -565,42 +638,181 @@ const contentsById = (v) => (idOk(v) ? webContents.fromId(Number(v)) : null);
 // the window an extension page belongs to (its popup's), else the focused one
 const windowOf = (sender) => (sender && BrowserWindow.fromWebContents(sender.hostWebContents || sender)?.id) ?? null;
 
+// Side panels live alongside a window's tabs. Their page is always a resource
+// of the extension itself. A tab override never changes another tab's settings.
+const panelOptions = new Map(); // extension id -> options shared by its worker and pages
+const panels = new Map(); // window id -> panel chosen by the user
+const hasPanel = (m) => !!m?.permissions?.includes('sidePanel');
+function resource(id, file) {
+  if (typeof file !== 'string' || !file || file.length > 4096 || /[\\\x00-\x1f]|^\/\/|^\s*[a-z][\w+.-]*:/i.test(file)) return '';
+  const base = 'chrome-extension://' + id + '/';
+  try {
+    const url = new URL(file, base);
+    return url.href.startsWith(base) && url.pathname !== '/' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+function tabUrl(ext, raw) {
+  const url = String(raw).trim();
+  if (/^https?:\/\//i.test(url) || extIdOf(url) === ext.id) return url;
+  return resource(ext.id, url);
+}
+function config(ext) {
+  if (!hasPanel(ext.manifest)) throw new Error('The sidePanel permission is required.');
+  if (!panelOptions.has(ext.id)) {
+    // Some MV3 extensions (including Claude) select their packaged sidepanel.html
+    // in the worker, without declaring side_panel.default_path. The worker may
+    // not have started yet. Any explicit setOptions takes precedence.
+    const file = ext.manifest.side_panel?.default_path ||
+      (ext.path && ['sidepanel.html', 'side-panel.html'].find((f) => fs.existsSync(path.join(ext.path, f))));
+    panelOptions.set(ext.id, { global: file ? { path: file, enabled: true } : { enabled: false }, tabs: new Map(), click: false });
+  }
+  return panelOptions.get(ext.id);
+}
+function optionsFor(ext, tabId) {
+  const opts = config(ext);
+  return opts.tabs.get(tabId) || opts.global;
+}
+function panelPath(ext, tabId) {
+  if (!hasPanel(ext?.manifest)) return '';
+  const opts = optionsFor(ext, tabId);
+  return opts.enabled && resource(ext.id, opts.path) ? opts.path : '';
+}
+function closePanel(windowId) {
+  const old = panels.get(windowId);
+  if (!old) return;
+  panels.delete(windowId);
+  const win = windowById(windowId);
+  if (win && !win.isDestroyed()) win.webContents.send('crx:panel', null);
+  if (old.info) sendEvent(old.id, 'sidePanel.onClosed', old.info);
+}
+function refreshPanel(windowId) {
+  const panel = panels.get(windowId);
+  if (!panel) return;
+  const win = windowById(windowId);
+  const ext = api().getExtension(panel.id);
+  if (!win || !ext) return closePanel(windowId);
+  const active = TABS.get(windowId)?.find((t) => t.active)?.wcId;
+  // While a new regular tab is attaching its id can be absent for a moment.
+  // Leave the current chat mounted. The shell closes it on entering a private tab.
+  if (!active) return;
+  const path = (!panel.tabId || panel.tabId === active) && panelPath(ext, active);
+  const tabId = path && optionsFor(ext, active).tabId;
+  if (path && panel.info?.path === path && panel.info.tabId === tabId) return;
+  if (panel.info) {
+    sendEvent(ext.id, 'sidePanel.onClosed', panel.info);
+    panel.info = null;
+    win.webContents.send('crx:panel', null);
+  }
+  if (!path) return;
+  panel.info = { windowId, path, ...(tabId ? { tabId } : {}) };
+  const missing = ['debugger', 'nativeMessaging'].filter((p) => ext.manifest.permissions.includes(p));
+  win.webContents.send('crx:panel', { id: ext.id, url: resource(ext.id, path), missing });
+  sendEvent(ext.id, 'sidePanel.onOpened', panel.info);
+}
+function showPanel(ext, windowId, tabId) {
+  if (!panelPath(ext, tabId)) throw new Error('No enabled side panel for this tab.');
+  const old = panels.get(windowId);
+  if (old?.id !== ext.id) closePanel(windowId);
+  const chosen = optionsFor(ext, tabId);
+  panels.set(windowId, { id: ext.id, tabId: chosen.tabId, info: old?.id === ext.id ? old.info : null });
+  refreshPanel(windowId);
+}
+
+function sidePanel(sender, ext, op, opts = {}, gesture = false) {
+  const state = config(ext);
+  const { tabId } = opts;
+  const tab = tabId == null ? null : tabOf(tabId);
+  if (tabId != null && !tab) throw new Error('Unknown tab.');
+  if (op === 'getLayout') return { side: 'right' };
+  if (op === 'getPanelBehavior') return { openPanelOnActionClick: state.click };
+  if (op === 'setPanelBehavior') {
+    if (typeof opts.openPanelOnActionClick === 'boolean') state.click = opts.openPanelOnActionClick;
+    return;
+  }
+  if (op === 'getOptions') return optionsFor(ext, tabId);
+  if (op === 'setOptions') {
+    const next = { ...optionsFor(ext, tabId) };
+    if (opts.path !== undefined) {
+      if (!resource(ext.id, opts.path)) throw new Error('Expected a local extension page.');
+      next.path = opts.path;
+      next.enabled = true;
+    }
+    if (typeof opts.enabled === 'boolean') next.enabled = opts.enabled;
+    if (tab) state.tabs.set(tab.id, { ...next, tabId });
+    else state.global = next;
+    for (const [id, p] of panels) if (p.id === ext.id) refreshPanel(id);
+    return;
+  }
+  const windowId = opts.windowId ?? tab?.windowId;
+  if (!TABS.has(windowId) || (tab && tab.windowId !== windowId)) throw new Error('Unknown window.');
+  if (op === 'close') {
+    const panel = panels.get(windowId);
+    if (panel?.id === ext.id && panel.tabId === tabId) closePanel(windowId);
+    return;
+  }
+  if (op !== 'open') throw new Error('Unknown sidePanel method.');
+  // A page's activation is read by the isolated preload. A worker may open
+  // the panel only in the window of its recent toolbar click.
+  const click = state.gesture;
+  if (!(sender && gesture && windowOf(sender) === windowId) && !(click?.windowId === windowId && Date.now() - click.at < 5000)) throw new Error('A user gesture is required.');
+  if (!TABS.get(windowId).some((t) => t.active)) throw new Error('No active tab.');
+  state.gesture = null;
+  showPanel(ext, windowId, tabId);
+}
+
 const CRX = {
-  'crx:tabs': (sender, q = {}) => {
+  'crx:side-panel': sidePanel,
+  'crx:capture': (sender, ext, ...args) => capture(ext.id, sender, ...args),
+  'crx:tabs': (sender, ext, q = {}) => {
     const { tabs, focused } = allTabs();
     const current = windowOf(sender) ?? focused;
     const urls = q.url ? [].concat(q.url) : null;
-    return tabs.filter(
+    return tabs.map((t) => tabFor(ext, t)).filter(
       (t) =>
         (q.active === undefined || t.active === q.active) &&
         (q.pinned === undefined || t.pinned === q.pinned) &&
         (q.audible === undefined || t.audible === q.audible) &&
-        (!q.currentWindow || t.windowId === current) &&
-        (!q.lastFocusedWindow || t.windowId === focused) &&
+        (q.muted === undefined || t.mutedInfo.muted === q.muted) &&
+        (q.highlighted === undefined || t.highlighted === q.highlighted) &&
+        (q.status === undefined || t.status === q.status) &&
+        (q.discarded === undefined || t.discarded === q.discarded) &&
+        (q.groupId === undefined || t.groupId === q.groupId) &&
+        (q.windowType === undefined || q.windowType === 'normal') &&
+        (q.currentWindow === undefined || (t.windowId === current) === q.currentWindow) &&
+        (q.lastFocusedWindow === undefined || (t.windowId === focused) === q.lastFocusedWindow) &&
         (q.windowId === undefined || q.windowId < 0 ? q.windowId !== -2 || t.windowId === current : t.windowId === q.windowId) &&
         (q.index === undefined || t.index === q.index) &&
-        (!urls || urls.some((p) => matches(p, t.url))) &&
-        (!q.title || matches(q.title, t.title))
+        (!urls || (t.url && urls.some((p) => matches(p, t.url)))) &&
+        (!q.title || (t.title && matches(q.title, t.title)))
     );
   },
   'crx:windows': (sender) => {
     const { focused } = allTabs();
     return { current: windowOf(sender) ?? focused, focused, all: [...TABS.keys()] };
   },
-  'crx:tab-create': (sender, p = {}) => {
-    const win = windowById(p.windowId) || BrowserWindow.getFocusedWindow() || windowById([...TABS.keys()][0]);
-    if (win && /^(https?|chrome-extension):/.test(String(p.url || ''))) win.webContents.send('tab:open', { url: p.url, background: p.active === false });
+  'crx:tab-create': (sender, ext, p = {}) => {
+    const windowId = p.windowId == null || p.windowId === -2 ? windowOf(sender) ?? allTabs().focused : p.windowId;
+    const win = TABS.has(windowId) && windowById(windowId);
+    const url = p.url ? tabUrl(ext, p.url) : 'tyran://newtab/';
+    if (!win || !url) throw new Error('Invalid tab destination.');
+    win.webContents.send('tab:open', { url, background: p.active === false });
     return true;
   },
-  'crx:tab-update': (sender, id, p = {}) => {
+  'crx:tab-update': (sender, ext, id, p = {}) => {
     const wc = contentsById(id);
     if (!wc || !allTabs().tabs.some((t) => t.id === wc.id)) return false;
-    if (p.url && /^(https?|chrome-extension):/.test(p.url)) wc.loadURL(p.url).catch(() => {});
+    if (p.url) {
+      const url = tabUrl(ext, p.url);
+      if (!url) throw new Error('Invalid tab destination.');
+      wc.loadURL(url).catch(() => {});
+    }
     if (typeof p.muted === 'boolean') wc.setAudioMuted(p.muted);
     if (p.active) wc.hostWebContents?.send('crx:activate', wc.id);
     return true;
   },
-  'crx:tab-remove': (sender, ids) => {
+  'crx:tab-remove': (sender, ext, ids) => {
     for (const id of [].concat(ids)) {
       const wc = contentsById(id);
       if (wc && allTabs().tabs.some((t) => t.id === wc.id)) wc.hostWebContents?.send('crx:close', wc.id);
@@ -612,8 +824,23 @@ const CRX = {
 // extension pages ask through ipcMain; their service workers through their own channel
 const extIdOf = (url) => /^chrome-extension:\/\/([a-p]{32})\//.exec(String(url || ''))?.[1] || '';
 function registerBridge(ipcMain) {
-  for (const [ch, fn] of Object.entries(CRX)) ipcMain.handle(ch, (e, ...a) => (String(e.sender?.getURL?.() || '').startsWith('chrome-extension://') ? fn(e.sender, ...a) : null));
-  ipcMain.handle('crx:capture', (e, ...a) => (extIdOf(e.sender?.getURL?.()) ? capture(extIdOf(e.sender.getURL()), e.sender, ...a) : null));
+  for (const [ch, fn] of Object.entries(CRX)) ipcMain.handle(ch, (e, ...a) => {
+    const id = extIdOf(e.senderFrame?.url);
+    const ext = id && e.sender.session === ses && id === extIdOf(e.sender.getURL()) && api().getExtension(id);
+    if (!ext) throw new Error('Unknown extension.');
+    return fn(e.sender, ext, ...a);
+  });
+  ipcMain.handle('crx:panel-toggle', (e, id, close) => {
+    if (e.senderFrame !== e.sender.mainFrame || !e.sender.getURL().startsWith('tyran://app/')) throw new Error('Not allowed.');
+    const windowId = BrowserWindow.fromWebContents(e.sender)?.id;
+    if (panelOptions.has(id)) panelOptions.get(id).gesture = null;
+    if (panels.get(windowId)?.id === id && (close || panels.get(windowId).info)) return closePanel(windowId);
+    if (close) return;
+    const ext = api().getExtension(id);
+    const tabId = TABS.get(windowId)?.find((t) => t.active)?.wcId;
+    if (!ext || !tabId) throw new Error('No active tab.');
+    showPanel(ext, windowId, tabId);
+  });
   const hooked = new Set();
   const hook = (versionId) => {
     if (hooked.has(versionId)) return;
@@ -630,15 +857,14 @@ function registerBridge(ipcMain) {
     }
     for (const [ch, fn] of Object.entries(CRX)) {
       try {
-        sw.ipc.handle(ch, (e, ...a) => fn(null, ...a));
+        sw.ipc.handle(ch, (e, ...a) => {
+          const ext = api().getExtension(extIdOf(sw.scope));
+          if (!ext) throw new Error('Unknown extension.');
+          return fn(null, ext, ...a);
+        });
       } catch {
         /* already there */
       }
-    }
-    try {
-      sw.ipc.handle('crx:capture', (e, ...a) => capture(extIdOf(sw.scope), null, ...a));
-    } catch {
-      /* already there */
     }
   };
   // (one that stopped is a new worker when it starts again: hooked again then)
@@ -646,19 +872,25 @@ function registerBridge(ipcMain) {
   for (const id of Object.keys(ses.serviceWorkers.getAllRunning?.() || {})) hook(Number(id)); // (started already)
 }
 
-// the extension's pages: its toolbar popup and its options page
+// Settings asks only for URLs. A toolbar click has a window id and can grant
+// activeTab, open a side panel or trigger an action-only background worker.
 function pages(id, windowId) {
   const ext = ses && api().getExtension(id);
   if (!ext) return null;
-  if (windowId != null) {
-    const tab = allTabs().tabs.find((t) => t.windowId === windowId && t.active);
-    if (tab) grants.set(id, { tabId: tab.id, origin: originOf(tab.url) });
-  }
   const m = ext.manifest || {};
   const popup = m.action?.default_popup || m.browser_action?.default_popup || m.page_action?.default_popup || '';
   const options = m.options_ui?.page || m.options_page || '';
-  const url = (p) => (p ? `${ext.url}${String(p).replace(/^\//, '')}` : '');
-  return { popup: url(popup), options: url(options) };
+  const tab = windowId != null && allTabs().tabs.find((t) => t.windowId === windowId && t.active);
+  const path = panelPath(ext, tab?.id);
+  const panel = resource(id, path);
+  const usePanel = !!panel && (!popup || config(ext).click);
+  const action = !popup && !panel && !!(m.action || m.browser_action || m.page_action) && !!m.background;
+  if (tab) {
+    if (asksActiveTab(m) && /^https?:/.test(tab.url)) grants.set(id, { tabId: tab.id, origin: originOf(tab.url) });
+    if (hasPanel(m)) config(ext).gesture = { windowId, at: Date.now() };
+    if (action) sendEvent(id, 'action.onClicked', tab);
+  }
+  return { popup: resource(id, popup), options: resource(id, options), panel, usePanel, action: action && !!tab };
 }
 
 module.exports = { setTabs, registerBridge, init, list, prepare, cancel, confirm, addFolder, setEnabled, setSiteAccess, remove, checkUpdates, update, pages, DIR };

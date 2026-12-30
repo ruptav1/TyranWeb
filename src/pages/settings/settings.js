@@ -4,6 +4,7 @@ import { frameCss, frameOf, musicKey, ownMusic } from 'tyran://shared/theme.js';
 import { ACCENTS } from 'tyran://shared/themes.js';
 import { t, LOCALE, LANGS } from 'tyran://shared/i18n.js';
 import { regionOptions } from 'tyran://shared/regions.js';
+import { searchLanguages } from 'tyran://shared/languages.js';
 
 let S = null;
 let section = 'appearance';
@@ -71,6 +72,25 @@ function row(title, desc, ...controls) {
 const section_ = (...rows) => h('div', { class: 'section' }, ...rows.filter(Boolean));
 const stitle = (t) => h('div', { class: 'section-title', text: t });
 const head = (title) => [h('h1', { class: 'page-title', text: title })];
+
+// Keep an override for each region without changing the page translator.
+function searchTarget() {
+  const el = h('select', { 'aria-label': t('Ngôn ngữ'), style: { maxWidth: '235px' } });
+  let region;
+  el.onchange = () => {
+    if (region) set('general.searchLanguages.' + region, el.value);
+  };
+  return bind(el, () => {
+    const cc = S.general.searchRegion;
+    el.hidden = !cc || !S.general.searchTranslate;
+    if (!cc) return;
+    if (cc !== region) {
+      region = cc;
+      el.replaceChildren(...searchLanguages(cc).map(([value, text]) => h('option', { value, text })));
+    }
+    el.value = S.general.searchLanguages?.[cc] || '';
+  });
+}
 
 function sw(path, after) {
   const input = h('input', { type: 'checkbox' });
@@ -453,7 +473,16 @@ function wallpaperSection() {
     typeRows.push(...look, position, frameRow(), lobby);
     extra.push(...imageLibrary());
   } else if (w.type === 'video') {
-    typeRows.push(row(t('Tốc độ phát'), '', range('wallpaper.videoRate', 0.25, 2, 0.05, fmt.x)), motion, ...look, position, frameRow(), lobby);
+    const audio = sw('wallpaper.videoAudio');
+    const volume = range('wallpaper.videoVolume', 0, 1, 0.05, fmt.pct);
+    $('input', audio).setAttribute('aria-label', t('Âm thanh của video nền'));
+    $('input', volume).setAttribute('aria-label', t('Âm lượng'));
+    bind(volume, () => { volume.style.display = S.wallpaper.videoAudio ? '' : 'none'; });
+    typeRows.push(
+      row(t('Âm thanh của video nền'), t('Phát tiếng có sẵn trong video, không cần thêm nhạc nền.'), volume, audio),
+      row(t('Tốc độ phát'), '', range('wallpaper.videoRate', 0.25, 2, 0.05, fmt.x)),
+      motion, ...look, position, frameRow(), lobby
+    );
     extra.push(...videoLibrary());
   } else if (w.type === 'web') {
     typeRows.push(row(t('Nguồn'), '', sourceSeg()));
@@ -2237,6 +2266,9 @@ function general() {
       row(t('Công cụ tìm kiếm'), '', select('general.searchEngine', engineOptions, () => render())),
       g.searchEngine === 'custom' ? row(t('URL tìm kiếm tùy chỉnh'), '', text('general.customSearchUrl', 'https://example.com/?q=%s', { width: 320, validate: (v) => v.includes('%s') })) : null,
       row(t('Kết quả tìm kiếm ở'), '', select('general.searchRegion', [['', t('Mặc định')], ...regionOptions()])),
+      row(t('Tự dịch từ khóa theo quốc gia'), t('Khi chọn quốc gia, TyranWeb gửi từ khóa đến Google Dịch lúc tìm kiếm để tự nhận diện ngôn ngữ và dịch sang ngôn ngữ của vùng đó.'),
+        searchTarget(), sw('general.searchTranslate')),
+      row(t('Chỉ hiện trang của quốc gia đã chọn'), t('Lọc theo tên miền quốc gia và các trang nội địa đã biết. Có thể bỏ sót một số trang.'), sw('general.searchStrict')),
       row(t('Gợi ý khi gõ'), '', sw('general.searchSuggestions'))
     ),
     stitle(t('Tab')),

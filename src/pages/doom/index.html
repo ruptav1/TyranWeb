@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' tyran://shared 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src tyran://shared; base-uri 'none'; form-action 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Freedoom · Phase 1</title>
+    <link rel="icon" href="tyran://shared/logo.svg" />
+    <link rel="stylesheet" href="game.css" />
+    <script type="module" src="game.js"></script>
+  </head>
+  <body>
+    <aside>
+      <ul>
+        <li><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>Di chuyển</span></li>
+        <li><div><kbd>←</kbd><kbd>→</kbd></div><span data-mouse="turn">Xoay</span></li>
+        <li><div><kbd>SPACE</kbd></div><span data-mouse="fire">Bắn</span></li>
+        <li><div><kbd>E</kbd></div><span>Dùng</span></li>
+        <li><div><kbd>SHIFT</kbd></div><span>Chạy</span></li>
+        <li><div><kbd>1</kbd>–<kbd>7</kbd></div><span data-mouse="wheel">Vũ khí</span></li>
+        <li><div><kbd>TAB</kbd></div><span>Bản đồ</span></li>
+        <li><div><kbd>ESC</kbd></div><span>Menu</span></li>
+      </ul>
+    </aside>
+    <main>
+      <canvas id="screen" width="320" height="200" tabindex="0" aria-label="Freedoom"></canvas>
+      <button id="retry" hidden></button>
+    </main>
+  </body>
+</html>

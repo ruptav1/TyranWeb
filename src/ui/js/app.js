@@ -30,6 +30,8 @@ async function boot() {
   S.otherAudio = !!init.otherAudio;
   S.musicStopped = S.otherAudio;
   S.settings = init.settings;
+  S.advanced = init.advanced;
+  api.on('advanced:changed', (values) => { S.advanced = values; });
   S.shortcuts = init.shortcuts;
   S.engines = init.engines;
   S.partition = init.partition; // (the profile in use)

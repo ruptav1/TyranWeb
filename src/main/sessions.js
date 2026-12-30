@@ -239,7 +239,10 @@ function setupDownloads(ses, isPrivate) {
     // at its full speed, the user's choice; its host goes straight out for a while: main/vpn.js)
     const vpn = require('./vpn');
     const from = item.getURL();
-    if (vpn.routed() && /^https?:/i.test(from) && !vpn.goesDirect(from)) {
+    // A blob: or filesystem: download (e.g. MEGA's finished file) belongs to the page. Its
+    // URL can be revoked while Chromium is still saving it, so never cancel it to fetch it again.
+    const network = /^https?:/i.test(from);
+    if (network && vpn.routed() && !vpn.goesDirect(from)) {
       event.preventDefault();
       vpn.direct(from);
       const ref = wc && !wc.isDestroyed() && /^https?:/i.test(wc.getURL()) ? wc.getURL() : '';
@@ -290,10 +293,11 @@ function setupDownloads(ses, isPrivate) {
     let moved = { bytes: -1, at: Date.now() };
     let fixes = again?.fixes || 0;
     const STUCK = 30000;
-    const dog = setInterval(async () => {
+    const watch = async () => {
       const st = item.getState();
       if (handed || st === 'completed' || st === 'cancelled') return clearInterval(dog);
-      if (!data.settings.data.general.downloadAutoFix) return;
+      // Waiting for the user to choose a location is not a stalled transfer.
+      if (!data.settings.data.general.downloadAutoFix || !item.getSavePath()) return void (moved = { bytes: -1, at: Date.now() });
       const now = Date.now();
       if (st === 'interrupted') {
         // (broken off: resumed, waiting longer each time; not a file Windows Defender took away)
@@ -320,11 +324,12 @@ function setupDownloads(ses, isPrivate) {
       item.cancel();
       if (wc && !wc.isDestroyed()) wc.downloadURL(url, ref ? { headers: { Referer: ref } } : undefined);
       else ses.downloadURL(url);
-    }, 5000);
+    };
+    const dog = network ? setInterval(watch, 5000) : null;
     let broke = false;
     item.on('updated', (e, state) => {
       if (handed) return;
-      if (!tried && item.getSavePath() && state === 'progressing') {
+      if (network && !tried && item.getSavePath() && state === 'progressing') {
         tried = true;
         // (not while the network is held to a speed: main/limits.js)
         if (data.settings.data.general.downloadBoost && !require('./limits').netLimit()) handOver(true);
@@ -436,7 +441,8 @@ function setupSession(ses, isPrivate) {
     if (!data.settings.data.privacy.doNotTrack) return cb({});
     cb({ requestHeaders: { ...details.requestHeaders, DNT: '1', 'Sec-GPC': '1' } });
   });
-  step(ses, 'onBeforeRequest', 'region', require('./searchregion').step); // (Kết quả tìm kiếm ở)
+  step(ses, 'onBeforeRequest', 'region', require('./searchregion').forSession(ses));
+  ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, '..', 'preload', 'searchresults.js') });
   privacy.apply(ses, data.settings.data.privacy);
   require('./fingerprint').setup(ses); // (Brave's protections in the pages, WebRTC)
   // (the user's presses in the pages: Chặn tab tự nhảy, main/popupguard.js)

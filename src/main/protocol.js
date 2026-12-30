@@ -44,7 +44,7 @@ const LIVE_WALLPAPERS = fs.existsSync(WALLPAPER_DIRS.live) || !fs.existsSync(OLD
 // Folders linked as wallpapers (used in place, not copied): id -> folder, served as tyran://linked/<id>/...
 const LINKED_FILE = path.join(userDir, 'linked-folders.json');
 const linkedRoot = (id) => (readJson(LINKED_FILE) || []).find((f) => f.id === id)?.path || '';
-const PAGES = ['newtab', 'settings', 'history', 'bookmarks', 'downloads', 'store', 'scan'];
+const PAGES = ['newtab', 'settings', 'history', 'bookmarks', 'downloads', 'store', 'scan', 'doom', 'badapple'];
 
 const HOSTS = {
   app: path.join(ROOT, 'src', 'ui'),
@@ -54,6 +54,7 @@ const HOSTS = {
   fonts: path.join(userDir, 'fonts'), // (the user's own fonts: main/fonts.js)
   sorashop: path.join(LIVE_WALLPAPERS, 'sora-shop'), // (Sora's shop for the store page: main/sorashop.js)
 };
+HOSTS.flags = HOSTS.config = path.join(ROOT, 'src', 'pages', 'advanced');
 for (const p of PAGES) HOSTS[p] = path.join(ROOT, 'src', 'pages', p);
 
 // (codeCache: V8 keeps the pages' compiled scripts between loads and starts, as it does for http)
@@ -99,6 +100,36 @@ function parse(request) {
 async function handle(request) {
   const p = parse(request);
   if (!p) return new Response('Bad request', { status: 400 });
+  // Only this local video belongs to the player. A file: fetch may return
+  // the entire MP4 for a Range request, which disables seeking in Chromium.
+  if (p.url.hostname === 'badapple' && p.rel === '/badapple.mp4') {
+    const file = path.join(userDir, 'media', 'badapple.mp4');
+    const headers = {
+      'Accept-Ranges': 'bytes', 'Content-Type': 'video/mp4',
+      'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin',
+    };
+    let blob;
+    try {
+      blob = await fs.openAsBlob(file);
+    } catch {
+      return new Response(null, { status: 404, headers });
+    }
+    if (!blob?.size) return new Response(null, { status: 404, headers });
+    const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get('range') || '');
+    let start = 0, end = blob.size - 1;
+    if (range) {
+      start = range[1] ? Number(range[1]) : Math.max(0, blob.size - Number(range[2]));
+      if (range[1] && range[2]) end = Math.min(end, Number(range[2]));
+      if (start > end) {
+        headers['Content-Range'] = 'bytes */' + blob.size;
+        return new Response(null, { status: 416, headers });
+      }
+      headers['Content-Range'] = `bytes ${start}-${end}/${blob.size}`;
+    }
+    headers['Content-Length'] = String(end - start + 1);
+    const body = request.method === 'HEAD' ? null : blob.slice(start, end + 1);
+    return new Response(body, { status: range ? 206 : 200, headers });
+  }
   if (p.url.hostname === 'linked') {
     // only files inside a folder the user linked
     const [, id, ...rest] = p.rel.split('/');

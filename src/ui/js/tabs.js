@@ -44,19 +44,24 @@ function partition(tab) {
 }
 export const hasIncognito = () => S.private || T.list.some((t) => t.incognito);
 
+function pageTitle(url, title) {
+  return String(title || '').trim().slice(0, S.advanced['tabs.titleLength']) || (isNewTab(url) ? t('Tab mới') : url);
+}
+
 // ---------------------------------------------------------------- creation
 // (handle: a page's window.open opened it, and has a stand-in for its window: main/winopen.js;
 // group: the id of one of this window's groups it goes into, else the group of the tab that opened it)
 export function createTab({ url = NEWTAB, background = false, index, pinned = false, title, favicon, sleeping = false, openerId, incognito = false, history = null, key, handle = null, group } = {}) {
   // (a key already used by a tab of this window: this one is another tab)
   if (!KEY.test(key || '') || T.list.some((x) => x.key === key)) key = newKey();
+  const saved = history?.entries?.[history.index];
   const tab = {
     key,
     // (a page opened from an incognito tab is incognito too)
     incognito: !!(S.private || incognito || (openerId && byId(openerId)?.incognito)),
     id: `t${++seq}`,
     url,
-    title: title || (isNewTab(url) ? t('Tab mới') : url),
+    title: pageTitle(url, title || (saved?.url === url && saved.title)),
     favicon: favicon || '',
     loading: false,
     canBack: false,
@@ -185,17 +190,37 @@ function wire(tab, wv) {
   // a page opened goes into the history; an incognito tab's only into its own, encrypted, when that
   // is switched on (Settings → Ẩn danh, main/privhistory.js)
   const record = (kind, entry) => {
-    entry = kind === 'add' ? { ...entry, tab: tab.key } : entry;
+    entry = { ...entry, tab: tab.key };
     if (!tab.incognito) api.invoke(`history:${kind}`, entry);
     else if (S.settings?.privacy?.privateHistory) api.invoke(`privhistory:${kind}`, entry).catch(() => {});
   };
-  const update = () => {
-    renderTab(tab);
-    if (tab.id === T.activeId || inVisibleSplit(tab)) emit('tab:update', tab);
-    emit('tabs:changed'); // (any tab, e.g. one in the background leaving the new tab page)
+  const update = () => refreshTab(tab);
+
+  // navigate() can already show the next address while the old page is still running. Accept a
+  // title only for the page actually opened, even when this tab is in the background.
+  let committed = null;
+  const live = () => tab.webview === wv && byId(tab.id) === tab;
+  const readTitle = () => {
+    if (!tab.ready || tab.error || tab.safeBlocked || tab.url !== committed) return;
+    try {
+      const url = wv.getURL();
+      if ((readerPage(url) || url) === committed) return wv.getTitle();
+    } catch {
+      /* page gone */
+    }
+  };
+  const setTitle = (title, url = committed) => {
+    if (title === undefined || !live() || tab.error || tab.safeBlocked || url !== committed || url !== tab.url) return;
+    const next = pageTitle(url, title);
+    if (tab.title === next) return;
+    tab.title = next;
+    record('update', { url, title: next });
+    saveSession();
+    return true;
   };
 
   wv.addEventListener('dom-ready', () => {
+    if (!live()) return;
     if (!tab.ready) {
       tab.ready = true;
       tab.history = null; // (its page has it now)
@@ -209,10 +234,12 @@ function wire(tab, wv) {
     }
     applyZoom(tab);
     syncNav(tab);
+    setTitle(readTitle());
     update();
   });
 
   wv.addEventListener('did-start-loading', () => {
+    if (!live()) return;
     tab.loading = true;
     tab.error = null;
     tab.pane?.querySelector('.pane-overlay')?.remove();
@@ -220,18 +247,21 @@ function wire(tab, wv) {
   });
 
   wv.addEventListener('did-stop-loading', () => {
+    if (!live()) return;
     tab.loading = false;
     syncNav(tab);
+    setTitle(readTitle());
     update();
     if (tab.safeBlocked) safeBlockedPage(tab);
   });
 
   wv.addEventListener('did-navigate', (e) => {
+    if (!live()) return;
     // Chế độ đọc: the reader page keeps its page's address, icon and place in the history
     const page = readerPage(e.url);
     if (page) {
       tab.reader = true;
-      tab.url = page;
+      tab.url = committed = page;
       tab.pane?.classList.remove('internal');
       syncNav(tab);
       applyZoom(tab);
@@ -248,7 +278,9 @@ function wire(tab, wv) {
     }
     // (the icon is the site's it came from: tab.url is already the new address when navigate() opened it)
     if (hostOf(e.url) !== (tab.faviconOf ?? hostOf(tab.url)) || isInternal(e.url)) tab.favicon = '';
-    tab.url = e.url;
+    // A redirect or a page without a title must not keep the previous site's name.
+    if (e.url !== (committed ?? tab.url)) tab.title = pageTitle(e.url);
+    tab.url = committed = e.url;
     tab.blocked = 0;
     // (a translated tab goes on translating the pages it goes to: main/translate.js)
     tab.pageLang = '';
@@ -256,14 +288,16 @@ function wire(tab, wv) {
     tab.pane?.classList.toggle('internal', isInternal(e.url));
     syncNav(tab);
     applyZoom(tab);
-    record('add', { url: e.url, favicon: tab.favicon });
+    record('add', { url: e.url, title: tab.title, favicon: tab.favicon });
     update();
     saveSession();
   });
 
   wv.addEventListener('did-navigate-in-page', (e) => {
-    if (!e.isMainFrame || readerPage(e.url)) return;
-    tab.url = e.url;
+    if (!live() || !e.isMainFrame || readerPage(e.url)) return;
+    const previous = committed;
+    tab.url = committed = e.url;
+    tab.title = pageTitle(e.url, readTitle() ?? (tab.title !== previous && tab.title));
     syncNav(tab);
     record('add', { url: e.url, title: tab.title });
     update();
@@ -271,13 +305,11 @@ function wire(tab, wv) {
   });
 
   wv.addEventListener('page-title-updated', (e) => {
-    tab.title = e.title || tab.url;
-    record('update', { url: tab.url, title: tab.title });
-    update();
-    saveSession();
+    if (setTitle(e.title)) update();
   });
 
   wv.addEventListener('page-favicon-updated', (e) => {
+    if (!live() || tab.error || tab.safeBlocked || tab.url !== committed) return;
     const icon = (e.favicons || []).find((f) => /^(https?:|data:image\/)/.test(f));
     if (!icon || isInternal(tab.url)) return;
     tab.favicon = icon;
@@ -288,7 +320,7 @@ function wire(tab, wv) {
   });
 
   wv.addEventListener('did-fail-load', (e) => {
-    if (!e.isMainFrame || e.errorCode === -3) return;
+    if (!live() || !e.isMainFrame || e.errorCode === -3) return;
     tab.loading = false;
     tab.error = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL };
     tab.url = e.validatedURL || tab.url;
@@ -299,6 +331,7 @@ function wire(tab, wv) {
   });
 
   wv.addEventListener('render-process-gone', () => {
+    if (!live()) return;
     tab.loading = false;
     tab.error = { code: 'crash', desc: t('Trang đã bị dừng đột ngột'), url: tab.url };
     showError(tab);
@@ -330,6 +363,7 @@ function wire(tab, wv) {
     if (T.split && inVisibleSplit(tab) && T.activeId !== tab.id) activate(tab.id, { focus: false });
   });
   wv.addEventListener('ipc-message', (e) => {
+    if (e.channel === 'tyran:title' && setTitle(e.args[1], e.args[0])) update();
     if (e.channel === 'tyran:shortcut') emit('command', { id: e.args[0], tab });
     if (e.channel === 'tyran:host') emit('host-message', { tab, ...e.args[0] });
     if (e.channel === 'tyran:sidenav') sideNav(e.args[0], 'page', tab.id);
@@ -763,8 +797,10 @@ function autoName(tabs) {
   const hosts = new Set(tabs.map((x) => (/^https?:/i.test(x.url || '') ? hostOf(x.url) : '')));
   if (hosts.size === 1 && !hosts.has('')) return [...hosts][0];
   let n = 1;
-  while (T.groups.some((g) => g.name === t('Nhóm {0}', n))) n++;
-  return t('Nhóm {0}', n);
+  const prefix = S.advanced['tabs.groupPrefix'].trim();
+  const name = () => prefix ? prefix + ' ' + n : t('Nhóm {0}', n);
+  while (T.groups.some((g) => g.name === name())) n++;
+  return name();
 }
 
 function newGroup(tabs, { name, color } = {}) {

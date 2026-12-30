@@ -1506,6 +1506,47 @@ body.lobby #app {
   flex: 1;
   min-height: 0;
 }
+/* The extension's panel sits beside the page, inside the window's own sidebars. */
+#ext-panel {
+  display: flex;
+  flex-direction: column;
+  order: 6;
+  flex: 0 1 clamp(280px, 30vw, 420px);
+  min-width: 0;
+  max-width: 56vw;
+  border-left: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.ext-panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 5px 8px 5px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ext-panel-head b {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ext-panel-head img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.ext-panel-view {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  background: #fff;
+}
+.ext-panel-error {
+  padding: 16px;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
 #content {
   position: relative;
   flex: 1;
@@ -2526,6 +2567,21 @@ span.app-ico {
 .media-row .grab-act select {
   max-width: 150px;
 }
+.region-pop {
+  width: min(352px, calc(100vw - 64px));
+}
+.region-pop select {
+  min-width: 0;
+  max-width: 67%;
+  text-overflow: ellipsis;
+}
+.region-pop .site-row[hidden] {
+  display: none;
+}
+.region-pop .muted.small {
+  white-space: normal;
+  line-height: 1.45;
+}
 .site-row {
   display: flex;
   align-items: center;
@@ -3077,6 +3133,7 @@ body.zen #views {
 body.html-fs #chrome-top,
 body.html-fs #vtabs,
 body.html-fs #sidebar,
+body.html-fs #ext-panel,
 body.html-fs #chrome-bottom,
 body.html-fs #status,
 body.html-fs #findbar {

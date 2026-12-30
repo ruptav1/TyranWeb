@@ -15,6 +15,8 @@ import { openPopover, closePopover, toast } from './menus.js';
 import { icon } from 'tyran://shared/icons.js';
 import { t } from 'tyran://shared/i18n.js';
 import { regionName as named, regionOptions } from 'tyran://shared/regions.js';
+import { targetLanguage } from 'tyran://shared/search.mjs';
+import { langName, searchLanguages } from 'tyran://shared/languages.js';
 
 const ENGINE_NAME = { ghostery: 'Thông thường', brave: 'Brave', 'brave-full': 'Brave đầy đủ' };
 const ENGINE_DESC = { ghostery: 'Bộ lọc Ghostery (EasyList, EasyPrivacy…)', brave: 'Danh sách bộ lọc của Brave', 'brave-full': 'Bộ máy chặn quảng cáo của Brave (adblock-rust)' };
@@ -258,24 +260,56 @@ export async function vpnPopover(anchor) {
 }
 
 // ---- Kết quả tìm kiếm ở (main/searchregion.js), from the chip on a results page
+api.on('search:untranslated', (id) => {
+  if (active()?.wcId === id) toast(t('Không dịch được từ khóa. Đang tìm bằng từ khóa gốc.'), { icon: 'warn' });
+});
+
 export function regionPopover(anchor) {
   const tab = active();
-  const cur = () => S.settings.general.searchRegion || '';
+  const g = S.settings.general;
   const status = h('div', { class: 'muted small' });
-  const paint = () => (status.textContent = cur() ? named(cur()) : t('Mặc định'));
-  const pick = h('select', { class: 'select small' }, h('option', { value: '', text: t('Mặc định') }), ...regionOptions().map(([cc, name]) => h('option', { value: cc, text: name })));
-  pick.value = cur();
-  paint();
+  const option = ([value, text]) => h('option', { value, text });
+  const pick = h('select', { class: 'select small', 'aria-label': t('Quốc gia') }, ...[['', t('Mặc định')], ...regionOptions()].map(option));
+  pick.value = g.searchRegion || '';
+  const target = h('select', { class: 'select small', 'aria-label': t('Ngôn ngữ') });
+  const translate = h('input', { type: 'checkbox', checked: g.searchTranslate });
+  const strict = h('input', { type: 'checkbox', checked: g.searchStrict });
+  const toggle = (label, input) => h('label', { class: 'site-row' }, h('span', { text: label }), h('span', { class: 'switch' }, input, h('span')));
+  const language = h('label', { class: 'site-row' }, h('span', { text: t('Ngôn ngữ') }), target);
   const body = h(
     'div',
     { class: 'site-pop region-pop' },
     h('div', { class: 'pop-head' }, h('span', { class: 'pop-head-ico region-ico', html: icon('mapPin', 18) }), h('div', {}, h('b', { text: t('Kết quả tìm kiếm ở') }), status)),
-    h('div', { class: 'site-row' }, h('span', { text: t('Quốc gia') }), pick)
+    h('label', { class: 'site-row' }, h('span', { text: t('Quốc gia') }), pick),
+    toggle(t('Dịch từ khóa bằng Google Dịch'), translate), language,
+    toggle(t('Chỉ hiện trang trong vùng'), strict),
+    h('div', { class: 'muted small', text: t('Lọc theo tên miền quốc gia và các trang nội địa đã biết. Có thể bỏ sót một số trang.') })
   );
-  openPopover(body, anchor, { align: 'end', focus: false });
-  pick.addEventListener('change', async () => {
-    await api.invoke('settings:set', { general: { searchRegion: pick.value } });
+  function paint() {
+    const cc = pick.value;
+    const config = S.settings.general;
+    translate.disabled = strict.disabled = !cc;
+    language.hidden = !cc || !translate.checked;
+    target.replaceChildren(...searchLanguages(cc).map(option));
+    target.value = config.searchLanguages?.[cc] || '';
+    status.textContent = !cc ? t('Mặc định') : translate.checked ? t('Dịch sang {0}', langName(targetLanguage(cc, config.searchLanguages))) : t('Tìm bằng từ khóa gốc');
+  }
+  paint();
+  const pop = openPopover(body, anchor, { align: 'end', focus: false });
+  let change = 0;
+  async function apply(patch) {
+    const id = ++change;
+    await api.invoke('settings:set', { general: patch });
+    if (id !== change) return;
     paint();
-    if (tab?.url) navigate(tab.id, await api.invoke('search:regionUrl', tab.url));
-  });
+    pop.reposition();
+    if (!tab?.url) return;
+    const before = tab.url;
+    const url = await api.invoke('search:regionUrl', before, tab.wcId);
+    if (id === change && tab.url === before) navigate(tab.id, url);
+  }
+  pick.onchange = () => apply({ searchRegion: pick.value });
+  translate.onchange = () => apply({ searchTranslate: translate.checked });
+  strict.onchange = () => apply({ searchStrict: strict.checked });
+  target.onchange = () => apply({ searchLanguages: { [pick.value]: target.value } });
 }

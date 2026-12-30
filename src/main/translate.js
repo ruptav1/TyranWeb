@@ -94,19 +94,21 @@ async function slot(fn) {
 }
 
 // some texts in one request: [[html, lang]] in their order
-async function request(ses, tl, texts) {
+async function request(ses, tl, texts, interactive = false) {
   const body = texts.map((q) => 'q=' + encodeURIComponent(q)).join('&');
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await slot(() =>
+      const send = () =>
         ses.fetch(ENDPOINT + encodeURIComponent(tl), {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
           body,
           credentials: 'omit',
-          signal: AbortSignal.timeout(20000),
-        })
-      );
+          signal: AbortSignal.timeout(interactive ? 3500 : 20000),
+          ...(interactive ? { cache: 'no-store', redirect: 'error' } : {}),
+        });
+      // A submitted search must not wait behind an entire page's translation.
+      const res = await (interactive ? send() : slot(send));
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
       // one text: ["html"] or [["html", "lang"]]; more: [["html", "lang"], ...]
@@ -114,10 +116,23 @@ async function request(ses, tl, texts) {
       if (rows.length !== texts.length) throw new Error('Unexpected answer');
       return rows;
     } catch (err) {
-      if (attempt >= 1) throw err;
+      if (interactive || attempt >= 1) throw err;
       await new Promise((r) => setTimeout(r, 900));
     }
   }
+}
+
+// Submitted keywords only. Never use the page cache shared between tabs.
+async function keywords(ses, tl, parts) {
+  const rows = await request(ses, tl, parts.map(esc), true);
+  return rows.map(([html, source], i) => {
+    if (source === tl || (tl === 'zh-CN' && source === 'zh')) return parts[i];
+    const text = plain(html).trim();
+    if (!text || text.length > REQUEST_CHARS || /[\r\n]/.test(text)) throw Error('Invalid translation');
+    // More natural pet terms in Chinese media searches. Leave names like 熊猫 intact.
+    if (tl === 'zh-CN') return text.replace(/^猫(?=视频|照片|图片|直播)/u, '猫咪').replace(/^狗(?=视频|照片|图片|直播)/u, '狗狗');
+    return text;
+  });
 }
 
 async function translateHtml(ses, tl, htmls) {
@@ -298,4 +313,4 @@ function register(guestOf) {
   };
 }
 
-module.exports = { register, _test: { toHtml, fromHtml, unesc } };
+module.exports = { register, keywords, _test: { toHtml, fromHtml, unesc } };

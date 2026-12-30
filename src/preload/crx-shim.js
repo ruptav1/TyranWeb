@@ -90,6 +90,29 @@ function shim(bridge) {
   def(t, 'detectLanguage', api(() => 'und'));
   def(t, 'captureVisibleTab', api(() => ''));
 
+  // Allow extensions to register listeners during startup. No debug
+  // commands, download access, or navigation data are exposed here.
+  for (const [permission, listeners] of Object.entries({
+    debugger: ['onDetach', 'onEvent'],
+    downloads: ['onCreated', 'onChanged', 'onErased', 'onDeterminingFilename'],
+    webNavigation: ['onBeforeNavigate', 'onCommitted', 'onCompleted', 'onCreatedNavigationTarget', 'onDOMContentLoaded', 'onErrorOccurred', 'onHistoryStateUpdated', 'onReferenceFragmentUpdated', 'onTabReplaced'],
+  })) {
+    if (manifest.permissions?.includes(permission)) {
+      const target = ns(permission);
+      for (const e of listeners) def(target, e, event());
+    }
+  }
+  // Some panel extensions read this enum while importing their modules.
+  // Tyran currently exposes its tabs as ungrouped.
+  if (manifest.permissions?.includes('tabGroups')) {
+    const groups = ns('tabGroups');
+    const colors = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'];
+    def(groups, 'Color', Object.fromEntries(colors.map((color) => [color.toUpperCase(), color])));
+    def(groups, 'TAB_GROUP_ID_NONE', -1);
+    def(groups, 'query', api(() => []));
+    for (const e of ['onCreated', 'onMoved', 'onRemoved', 'onUpdated']) def(groups, e, event());
+  }
+
   for (const name of ['action', 'browserAction', 'pageAction']) {
     if (name !== 'action' && !manifest[name === 'browserAction' ? 'browser_action' : 'page_action'] && manifest.manifest_version === 3) continue;
     const a = ns(name);
@@ -174,10 +197,14 @@ function shim(bridge) {
   for (const e of ['onClicked', 'onClosed', 'onButtonClicked', 'onShowSettings', 'onPermissionLevelChanged']) def(no, e, event());
 
   const pe = ns('permissions');
-  def(pe, 'contains', api(() => true));
-  def(pe, 'request', api(() => true));
-  def(pe, 'remove', api(() => true));
-  def(pe, 'getAll', api(() => ({ permissions: [...(manifest.permissions || [])], origins: [...(manifest.host_permissions || [])] })));
+  // Optional permissions cannot be granted by this shim. In particular, a
+  // manifest request alone doesn't provide Chrome's debugger or native hosts.
+  const allowed = (manifest.permissions || []).filter((p) => p !== 'debugger' && p !== 'nativeMessaging');
+  const granted = ({ permissions = [], origins = [] } = {}) => permissions.every((p) => allowed.includes(p)) && origins.every((p) => manifest.host_permissions?.includes(p));
+  def(pe, 'contains', api(granted));
+  def(pe, 'request', api(granted));
+  def(pe, 'remove', api(() => false));
+  def(pe, 'getAll', api(() => ({ permissions: [...allowed], origins: [...(manifest.host_permissions || [])] })));
   for (const e of ['onAdded', 'onRemoved']) def(pe, e, event());
 
   const idle = ns('idle');
@@ -185,10 +212,11 @@ function shim(bridge) {
   def(idle, 'setDetectionInterval', () => undefined);
   def(idle, 'onStateChanged', event());
 
-  const sp = ns('sidePanel');
-  for (const k of ['setOptions', 'setPanelBehavior', 'open']) def(sp, k, api(() => undefined));
-  def(sp, 'getOptions', api(() => ({})));
-  def(sp, 'getPanelBehavior', api(() => ({ openPanelOnActionClick: false })));
+  const sp = manifest.permissions?.includes('sidePanel') && ns('sidePanel');
+  if (sp) {
+    for (const k of ['setOptions', 'getOptions', 'setPanelBehavior', 'getPanelBehavior', 'getLayout', 'open', 'close']) def(sp, k, api((opts) => bridge.sidePanel(k, opts || {})));
+    for (const e of ['onOpened', 'onClosed']) def(sp, e, event());
+  }
 
   // storage.sync: Electron has it but refuses every call ("not available"); here it is kept in
   // storage.local (under its own prefix), as nothing is synced anyway
@@ -288,8 +316,24 @@ function shim(bridge) {
       return Promise.all(s.all.map((id) => win(() => id, opts)));
     }));
     // the tabs' own events, as the browser tells them (src/main/extensions.js: tabEvents)
-    const TAB_EVENTS = ['onCreated', 'onUpdated', 'onActivated', 'onRemoved'];
-    bridge.onTabEvent((name, ...args) => TAB_EVENTS.includes(name) && t[name]?.dispatch?.(...args));
+    const TAB_EVENTS = ['onCreated', 'onUpdated', 'onActivated', 'onHighlighted', 'onRemoved'];
+    bridge.onTabEvent((name, ...args) => {
+      if (TAB_EVENTS.includes(name)) t[name]?.dispatch?.(...args);
+      if (name === 'action.onClicked') {
+        for (const key of ['action', 'browserAction', 'pageAction']) c[key]?.onClicked?.dispatch?.(...args);
+      }
+      if (name === 'sidePanel.onOpened') sp?.onOpened?.dispatch?.(...args);
+      if (name === 'sidePanel.onClosed') sp?.onClosed?.dispatch?.(...args);
+    });
+    // Chromium's browser.* namespace may have a second, partial native
+    // implementation. Both names must see the same tab ids and events.
+    const other = globalThis.browser;
+    for (const key of ['tabs', 'windows', 'sidePanel', 'action']) {
+      if (!other?.[key] || !c[key] || other[key] === c[key]) continue;
+      const methods = key === 'tabs' ? ['query', 'get', 'create', 'update', 'remove', 'captureVisibleTab', ...TAB_EVENTS]
+        : key === 'windows' ? ['get', 'getCurrent', 'getLastFocused', 'getAll'] : key === 'action' ? ['onClicked'] : Object.keys(c[key]);
+      for (const m of methods) put(other[key], m, c[key][m]);
+    }
   }
 
   const fonts = ns('fontSettings');
@@ -328,6 +372,7 @@ if (worker || (typeof location !== 'undefined' && location.protocol === 'chrome-
       update: (id, p) => ipcRenderer.invoke('crx:tab-update', id, p),
       remove: (ids) => ipcRenderer.invoke('crx:tab-remove', ids),
       capture: (windowId, options) => ipcRenderer.invoke('crx:capture', windowId, options),
+      sidePanel: (op, opts) => ipcRenderer.invoke('crx:side-panel', op, opts, !worker && !!navigator.userActivation?.isActive),
       onTabEvent: (fn) => ipcRenderer.on('crx:tab-event', (e, name, ...args) => fn(name, ...args)),
     };
     contextBridge.executeInMainWorld({ func: shim, args: [bridge] });

@@ -10,6 +10,7 @@ import { translatePopover, offered } from './translate.js';
 import { readerPopover, askReader } from './reader.js';
 import { feedsPopover, pageFollowed } from './feeds.js';
 import { regionName } from 'tyran://shared/regions.js';
+import { provider } from 'tyran://shared/search.mjs';
 
 let box;
 let input;
@@ -128,9 +129,6 @@ export function focus() {
 // typed in now: focused, in a window that has the focus
 const typing = () => document.activeElement === input && document.hasFocus();
 
-// the results pages of the engines whose region can be picked (main/searchregion.js has the same)
-const RESULTS = /^https:\/\/((www\.)?google(\.com?)?\.[a-z]{2,3}\/search|(www\.|cn\.)?bing\.com\/(images\/|videos\/|news\/|shop\/)?search|search\.brave\.com\/(search|images|videos|news))(?=[?#]|$)|^https:\/\/(html\.|lite\.)?duckduckgo\.com\/(html\/?|lite\/?)?\?(.*&)?q=/;
-
 // Reflect the active tab in the (unfocused) address bar.
 export function sync() {
   if (!box) return;
@@ -160,7 +158,7 @@ export function sync() {
   if (pics >= 4) mangaChip.innerHTML = `${icon('download', 13)}<span>${esc(t('{0} ảnh', pics))}</span>`;
 
   const region = S.settings.general.searchRegion || '';
-  regionChip.hidden = !RESULTS.test(url);
+  regionChip.hidden = !url.startsWith('https://') || !URL.canParse(url) || !provider(new URL(url));
   regionChip.innerHTML = icon('mapPin', 13) + (region ? `<span>${esc(region.toUpperCase())}</span>` : '');
   regionChip.title = region ? t('Kết quả tìm kiếm ở {0}', regionName(region)) : t('Kết quả tìm kiếm ở');
 
@@ -252,7 +250,7 @@ async function update(allowInline) {
     if (matchAll(words, b.title, b.url)) push({ type: 'bookmark', url: b.url, title: b.title, favicon: b.favicon });
     if (list.length > 5) break;
   }
-  render(list);
+  render(list.slice(0, S.advanced['omnibox.limit']));
 
   const hist = S.private || active()?.incognito ? [] : await api.invoke('history:suggest', text).catch(() => []);
   if (id !== queryId || !typing()) return;
@@ -260,7 +258,7 @@ async function update(allowInline) {
 
   // inline completion with the best matching host (not once a space is typed, even a trailing one:
   // it would replace the space and keep landing back on the same link)
-  if (allowInline && !/\s/.test(typed) && input.selectionStart === input.value.length) {
+  if (S.advanced['omnibox.inline'] && allowInline && !/\s/.test(typed) && input.selectionStart === input.value.length) {
     const cand = list.find((it) => it.url && norm(it.url).toLowerCase().startsWith(q) && it.type !== 'go' && it.type !== 'search');
     if (cand) {
       const full = norm(cand.url);
@@ -276,16 +274,16 @@ async function update(allowInline) {
       }
     }
   }
-  render(list.slice(0, 8));
+  render(list.slice(0, Math.min(8, S.advanced['omnibox.limit'])));
 
   // the search engine's, once typing pauses (not a request per key)
   if (S.private || active()?.incognito) return;
-  await new Promise((ok) => setTimeout(ok, 150));
+  await new Promise((ok) => setTimeout(ok, S.advanced['omnibox.delayMs']));
   if (id !== queryId) return;
   const remote = await api.invoke('suggest', text).catch(() => []);
   if (id !== queryId || !typing()) return;
   for (const s of remote) if (s.toLowerCase() !== q) push({ type: 'search', query: s, url: searchUrl().replace('%s', encodeURIComponent(s)) });
-  render(list.slice(0, 10));
+  render(list.slice(0, S.advanced['omnibox.limit']));
 }
 
 const TYPE_ICON = { search: 'search', go: 'globe', tab: 'tabs', bookmark: 'star', history: 'history' };

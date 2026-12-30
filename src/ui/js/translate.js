@@ -10,36 +10,9 @@ import { openPopover } from './menus.js';
 import { icon } from 'tyran://shared/icons.js';
 import { t, LANG } from 'tyran://shared/i18n.js';
 
-// Google Translate's languages, by its codes
-const CODES = ['af', 'sq', 'am', 'ar', 'hy', 'as', 'ay', 'az', 'bm', 'eu', 'be', 'bn', 'bho', 'bs', 'bg', 'ca', 'ceb', 'ny', 'zh-CN', 'zh-TW', 'co', 'hr', 'cs', 'da', 'dv', 'doi', 'nl', 'en', 'eo', 'et', 'ee', 'fil', 'fi', 'fr', 'fy', 'gl', 'ka', 'de', 'el', 'gn', 'gu', 'ht', 'ha', 'haw', 'he', 'hi', 'hmn', 'hu', 'is', 'ig', 'ilo', 'id', 'ga', 'it', 'ja', 'jv', 'kn', 'kk', 'km', 'rw', 'gom', 'ko', 'kri', 'ku', 'ckb', 'ky', 'lo', 'la', 'lv', 'ln', 'lt', 'lg', 'lb', 'mk', 'mai', 'mg', 'ms', 'ml', 'mt', 'mi', 'mr', 'mni-Mtei', 'lus', 'mn', 'my', 'ne', 'no', 'or', 'om', 'ps', 'fa', 'pl', 'pt', 'pa', 'qu', 'ro', 'ru', 'sm', 'sa', 'gd', 'nso', 'sr', 'st', 'sn', 'sd', 'si', 'sk', 'sl', 'so', 'es', 'su', 'sw', 'sv', 'tg', 'ta', 'tt', 'te', 'th', 'ti', 'ts', 'tr', 'tk', 'ak', 'uk', 'ur', 'ug', 'uz', 'vi', 'cy', 'xh', 'yi', 'yo', 'zu'];
-// (the codes Intl names them by; and Google's old codes for some, as it names a page's language)
-const NAMED_AS = { 'zh-CN': 'zh-Hans', 'zh-TW': 'zh-Hant', 'mni-Mtei': 'mni', iw: 'he', jw: 'jv', tl: 'fil' };
-const names = (lang) => {
-  try {
-    return new Intl.DisplayNames([lang], { type: 'language', fallback: 'none' });
-  } catch {
-    return null;
-  }
-};
-const HERE = names(LANG);
-const EN = names('en');
-// a language's name in the interface's language, as it goes in a sentence ("tiếng Việt")
-export function langName(code) {
-  if (!code) return '';
-  const c = NAMED_AS[code] || code;
-  let name = '';
-  try {
-    name = HERE?.of(c) || EN?.of(c) || '';
-  } catch {
-    /* not a language Intl knows */
-  }
-  return name || code;
-}
-// and on its own, in a list or on a button ("Tiếng Việt")
-const title = (code) => {
-  const n = langName(code);
-  return n.charAt(0).toLocaleUpperCase(LANG) + n.slice(1);
-};
+import { CODES } from 'tyran://shared/search.mjs';
+import { NAMED_AS, EN, title } from 'tyran://shared/languages.js';
+export { langName } from 'tyran://shared/languages.js';
 
 const base = (code) => {
   const b = String(code || '').toLowerCase().split('-')[0];

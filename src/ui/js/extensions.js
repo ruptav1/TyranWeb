@@ -11,19 +11,37 @@ export const EXT = { list: [] };
 
 export async function loadExtensions() {
   EXT.list = await api.invoke('ext:list').catch(() => []);
+  if (panel && !EXT.list.some((x) => x.id === panel.dataset.id && x.enabled !== false && x.loaded)) removePanel();
   emit('extensions');
   syncStoreBar();
   reportTabs();
 }
 
 // which tabs this window has, for extensions' chrome.tabs (only while some are installed)
-const reportTabs = debounce(() => {
-  if (!EXT.list.length) return;
-  const tabs = T.list.filter((t) => !t.incognito && t.wcId).map((t) => ({ wcId: t.wcId, active: t.id === T.activeId, pinned: !!t.pinned, favicon: t.favicon || '' }));
-  api.invoke('crx:tabs-state', tabs).catch(() => {});
-}, 150);
+function sendTabs() {
+  if (!EXT.list.length || S.private) return;
+  const tabs = [];
+  for (const tab of T.list) {
+    if (tab.incognito || !tab.webview) continue;
+    try {
+      // A newly opened page can already have a webContents before dom-ready.
+      const wcId = tab.wcId || tab.webview.getWebContentsId();
+      if (wcId) tabs.push({ wcId, active: tab.id === T.activeId, pinned: !!tab.pinned, favicon: tab.favicon || '' });
+    } catch {
+      /* not attached yet */
+    }
+  }
+  return api.invoke('crx:tabs-state', tabs).catch(() => {});
+}
+const reportTabs = debounce(sendTabs, 100);
 on('tabs:changed', reportTabs);
-on('active', reportTabs);
+on('active', () => {
+  if (panel && active()?.incognito) {
+    api.invoke('crx:panel-toggle', panel.dataset.id, true).catch(() => {});
+    removePanel();
+  }
+  sendTabs();
+});
 api.on('crx:activate', (wcId) => byWc(wcId) && activate(byWc(wcId).id));
 api.on('crx:close', (wcId) => byWc(wcId) && closeTab(byWc(wcId).id, { force: true }));
 api.on('extensions:changed', loadExtensions);
@@ -36,14 +54,21 @@ const iconImg = (x, size = 18) => (x.icon ? `<img class="ext-icon" src="${esc(x.
 
 // ---------------------------------------------------------------- the toolbar button
 export function extensionsPopover(anchor) {
+  if (S.private || active()?.incognito) return toast(t('Tiện ích chỉ hoạt động trong tab thường.'), { icon: 'info' });
   const on = EXT.list.filter((x) => x.enabled !== false && x.loaded);
+  const row = (x) => {
+    const action = h('button', { class: 'ext-row', html: iconImg(x), onclick: () => openExtension(x, anchor) }, h('span', { text: x.name }));
+    if (!x.sidePanel) return action;
+    action.style.flex = '1';
+    action.style.minWidth = '0';
+    const side = h('button', { class: 'icon-btn', title: t('Mở bảng bên'), 'aria-label': t('Mở bảng bên'), html: icon('sidebarRight', 16), onclick: () => openExtension(x, anchor, true) });
+    return h('div', { style: { display: 'flex', alignItems: 'center' } }, action, side);
+  };
   const box = h(
     'div',
     { class: 'ext-pop' },
     h('div', { class: 'ext-pop-head' }, h('b', { text: t('Tiện ích') })),
-    ...(on.length
-      ? on.map((x) => h('button', { class: 'ext-row', html: `${iconImg(x)}<span>${esc(x.name)}</span>`, onclick: () => openExtension(x, anchor) }))
-      : [h('p', { class: 'ext-empty', text: t('Chưa có tiện ích nào đang bật.') })]),
+    ...(on.length ? on.map(row) : [h('p', { class: 'ext-empty', text: t('Chưa có tiện ích nào đang bật.') })]),
     h(
       'div',
       { class: 'ext-pop-foot' },
@@ -54,10 +79,65 @@ export function extensionsPopover(anchor) {
   openPopover(box, anchor, { align: 'end', className: 'ext-popover' });
 }
 
-// its popup in a small window under the button (else its options page in a tab)
-async function openExtension(x, anchor) {
+// A side panel belongs to the window, outside the popover's click-capturing
+// scrim. The tab stays usable and the same webview survives tab switches.
+let panel = null;
+const warned = new Set();
+function removePanel() {
+  panel?.remove();
+  panel = null;
+}
+api.on('crx:panel', (info) => {
+  removePanel();
+  if (!info || S.private || active()?.incognito) return;
+  const x = EXT.list.find((e) => e.id === info.id && e.loaded && e.enabled !== false);
+  if (!x || !info.url.startsWith('chrome-extension://' + x.id + '/')) return;
+  closePopover();
+  const close = () => {
+    if (panel !== box) return;
+    removePanel();
+    api.invoke('crx:panel-toggle', x.id, true).catch(() => {});
+  };
+  const box = h('aside', { id: 'ext-panel', class: 'chrome', dataset: { id: x.id }, 'aria-label': x.name });
+  panel = box;
+  const head = h('div', { class: 'ext-panel-head', html: iconImg(x) },
+    h('b', { text: x.name }),
+    h('button', { class: 'icon-btn', title: t('Tải lại'), 'aria-label': t('Tải lại'), html: icon('reload', 15), onclick: () => load() }),
+    h('button', { class: 'icon-btn', title: t('Đóng'), 'aria-label': t('Đóng'), html: icon('x', 16), onclick: close }));
+  const load = () => {
+    const wv = h('webview', { class: 'ext-panel-view', name: 'panel', partition: S.partition || 'persist:tyran', webpreferences: 'tyranPanel=yes', allowpopups: true, src: info.url });
+    const fail = () => {
+      if (!wv.isConnected) return;
+      wv.replaceWith(h('div', { class: 'ext-panel-error', role: 'alert', text: t('Không mở được bảng bên của {0}.', x.name) }));
+    };
+    wv.addEventListener('did-fail-load', (e) => e.isMainFrame && e.errorCode !== -3 && fail());
+    wv.addEventListener('render-process-gone', fail);
+    wv.addEventListener('close', close);
+    wv.addEventListener('ipc-message', (e) => e.channel === 'tyran:shortcut' && emit('command', { id: e.args[0] }));
+    box.replaceChildren(head, wv);
+  };
+  load();
+  document.querySelector('#main').append(box);
+  if (info.missing?.length && !warned.has(x.id)) {
+    warned.add(x.id);
+    toast(t('Một số tính năng của {0} cần API Chrome chưa được hỗ trợ: {1}.', x.name, info.missing.join(', ')), { icon: 'info', timeout: 6500 });
+  }
+});
+
+// Prefer the extension's panel over options. A regular popup stays available
+// when both pages exist and the action isn't set to toggle the panel.
+async function openExtension(x, anchor, preferPanel = false) {
+  if (S.private || active()?.incognito) return;
+  await sendTabs();
+  if (active()?.incognito) return;
   const p = await api.invoke('ext:pages', x.id).catch(() => null);
-  if (p?.popup) {
+  if (active()?.incognito) return;
+  if (p?.usePanel || (preferPanel && p?.panel)) {
+    closePopover();
+    await api.invoke('crx:panel-toggle', x.id, false).catch(() => toast(t('Không mở được bảng bên của {0}.', x.name), { icon: 'warn' }));
+  } else if (p?.action) closePopover();
+  else if (preferPanel) toast(t('Không mở được bảng bên của {0}.', x.name), { icon: 'warn' });
+  else if (p?.popup) {
     const wv = document.createElement('webview');
     wv.setAttribute('partition', S.partition || 'persist:tyran');
     wv.setAttribute('src', p.popup);

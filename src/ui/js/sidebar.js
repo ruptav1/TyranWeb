@@ -467,6 +467,7 @@ function playMusic(on) {
   emit('other-audio', S.otherAudio);
 }
 let wasOn = null;
+let videoWasOn = null;
 
 async function lobbySong() {
   const w = S.settings.wallpaper;
@@ -1164,19 +1165,22 @@ let listening = null;
 function lobbyMusic() {
   // (turned on again in Settings: it plays again, though something stopped it before)
   const on = soundOn();
-  if (on && wasOn === false && S.musicStopped) {
+  const w0 = S.settings.wallpaper;
+  const videoOn = w0.type === 'video' && !!w0.video && !!w0.videoAudio;
+  const resume = (on && wasOn === false) || (videoOn && videoWasOn === false);
+  wasOn = on;
+  videoWasOn = videoOn;
+  if (resume && S.musicStopped) {
     S.musicStopped = false;
     emit('other-audio', S.otherAudio);
   }
-  wasOn = on;
   if (S.musicMeant !== on) {
     S.musicMeant = on;
     emit('music-meant', on); // (the bar: visualizer.js)
   }
   paintPlay();
   // (while it is meant to play, main listens for other programs' sound too)
-  const w0 = S.settings.wallpaper;
-  const meant = (soundOn() || (w0.type === 'web' && !!w0.web?.audio)) && S.lobbyOpen !== false;
+  const meant = videoOn || ((on || (w0.type === 'web' && !!w0.web?.audio)) && S.lobbyOpen !== false);
   if (meant !== listening) api.invoke('audio:listen', (listening = meant)).catch(() => {});
   const wanted = soundOn() && heard();
   if (wanted) ensureOst();

@@ -1,0 +1,5 @@
+html { background: #000; color-scheme: dark; }
+body { margin: 0; height: 100dvh; display: grid; place-items: center; overflow: hidden; }
+canvas { width: 100%; height: 100%; object-fit: contain; display: block; min-height: 0; min-width: 0; }
+body.inverse { filter: invert(1); background: #000; }
+button { position: absolute; border: 0; background: #000; color: #fff; font: 16px Consolas, monospace; padding: 1em; cursor: pointer; }

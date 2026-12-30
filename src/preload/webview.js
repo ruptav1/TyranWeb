@@ -4,6 +4,22 @@
 //  * tyran:// pages only: the `window.tyran` bridge used by internal pages
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+// MEGA tests for these pickers before starting a large download. Electron exposes them even
+// though our sessions deny direct fileSystem access, so a picked file cannot be written. Let
+// MEGA use its own sandboxed storage and hand the finished file to Chromium as a normal download.
+if (window === window.top && (location.origin === 'https://mega.nz' || location.origin === 'https://mega.app')) {
+  try {
+    contextBridge.executeInMainWorld({
+      func: () => {
+        Reflect.deleteProperty(window, 'showSaveFilePicker');
+        Reflect.deleteProperty(window, 'showDirectoryPicker');
+      },
+    });
+  } catch (err) {
+    console.warn('[downloads] MEGA', err.message);
+  }
+}
+
 // The mouse's side buttons (back and forward: buttons 4 and 5) on a page, in any of its frames: the tab
 // goes back or forward, as in Chrome, unless the page took the press for itself (preventDefault).
 // (Windows' app command for them, main/windows.js, seldom reaches the window over a page.)
@@ -324,6 +340,30 @@ if (/^(https?|file):$/.test(location.protocol)) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', say, { once: true });
     else say();
   }
+}
+
+// Some sites change the title of an already loaded page (an unread count, a new song or another
+// route). Tell the tab even if no page-title-updated arrives. Watch only the top page's head,
+// coalescing bursts and sending the address with the title so a late message cannot rename a redirect.
+if (window === window.top && /^https?:$/.test(location.protocol)) {
+  const watchTitle = () => {
+    if (!document.head) return;
+    let last = document.title;
+    let timer;
+    const tell = () => {
+      timer = null;
+      last = document.title;
+      ipcRenderer.sendToHost('tyran:title', location.href, last.slice(0, 500));
+    };
+    new MutationObserver(() => {
+      if (!timer && document.title !== last) timer = setTimeout(tell, 100);
+    }).observe(document.head, { childList: true, characterData: true, subtree: true });
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) tell();
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchTitle, { once: true });
+  else watchTitle();
 }
 
 // ---------------------------------------------------------------- Tin RSS

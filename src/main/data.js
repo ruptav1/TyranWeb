@@ -133,7 +133,7 @@ const windowHistoryStore = own.windowHistory;
 const scanHistoryStore = new JsonStore(path.join(dir, 'scan-history.json'), { items: [] }, { delay: 800 });
 
 const MAX_VISITS = 40000;
-const MERGE_WINDOW = 10 * 60 * 1000;
+const advanced = require('./advanced')(path.join(dir, 'advanced.json'));
 
 const isRecordable = (url) => /^https?:\/\//i.test(url || '');
 // (the tab a page was opened in: its lasting key, ui/js/tabs.js; Lịch sử → Theo tab)
@@ -146,7 +146,7 @@ const history = {
     const now = Date.now();
     const last = visits[visits.length - 1];
     tab = tabKey(tab);
-    if (last && last.url === url && (last.tab || '') === tab && now - last.time < MERGE_WINDOW) {
+    if (last && last.url === url && (last.tab || '') === tab && now - last.time < advanced.values['history.mergeMinutes'] * 60000) {
       last.time = now;
       if (title) last.title = title;
       if (favicon) last.favicon = favicon;
@@ -157,10 +157,14 @@ const history = {
     historyStore.save();
     return true;
   },
-  update({ url, title, favicon }) {
+  update({ url, title, favicon, tab }) {
     const visits = historyStore.data.visits;
-    for (let i = visits.length - 1; i >= Math.max(0, visits.length - 30); i--) {
-      if (visits[i].url === url) {
+    const key = tabKey(tab);
+    // A tab can keep playing or navigating while many other tabs add visits.
+    // Only use the short lookback when we cannot identify the original tab.
+    const oldest = key ? 0 : Math.max(0, visits.length - 30);
+    for (let i = visits.length - 1; i >= oldest; i--) {
+      if (visits[i].url === url && (!key || visits[i].tab === key)) {
         if (title) visits[i].title = title;
         if (favicon) visits[i].favicon = favicon;
         historyStore.save();
@@ -337,6 +341,7 @@ function flushAll() {
 }
 
 module.exports = {
+  advanced,
   dir,
   profile,
   DATA_FOLDER_FILE,
